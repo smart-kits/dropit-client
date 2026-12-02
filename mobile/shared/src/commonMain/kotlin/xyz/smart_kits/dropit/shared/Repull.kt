@@ -2,7 +2,7 @@ package xyz.smart_kits.dropit.shared
 
 // "Pull again": bring back what this phone already had, because it was cleared from the list or the list was lost. One plan, two sliders:
 // the newest [RepullPlan.count] items (1 to 50, starting at 10) that are also not older than [RepullPlan.days] days (1 up to the days a paid
-// plan keeps content, starting at 1; a free account stays at 1, and the track shows how far a paid one goes).
+// plan keeps content, starting at 1; each account goes up to the days its own content is kept, and the track shows how far a paid one goes).
 
 /** The fewest and the most items one pull again brings back (0 would bring back nothing, so the least is 1) */
 const val REPULL_MIN_COUNT = 1
@@ -17,13 +17,13 @@ data class RepullPlan(val count: Int = REPULL_DEFAULT_COUNT, val days: Int = REP
 fun repullTrackDays(paidDays: Int?): Int = (paidDays ?: 1).coerceAtLeast(1)
 
 /**
- * The most days this account may choose: a free account has one; a paid one, the days its content is kept (the service's number for the
- * account, else the paid plan's), never more than the track
+ * The most days this account may choose: the days its content is kept (the service's number for the account), never more than the track.
+ * When that number is not known: one day for a free account, the paid plan's days for a paid one. (Free keeps 7 days since 12-01, so a
+ * free account is no longer stuck at one.)
  */
 fun repullDaysLimit(paid: Boolean, keptDays: Int?, paidDays: Int?): Int {
     val track = repullTrackDays(paidDays)
-    if (!paid) return 1
-    return (keptDays ?: track).coerceIn(1, track)
+    return (keptDays ?: if (paid) track else 1).coerceIn(1, track)
 }
 
 /** A choice made to fit the limits: the count 1 to 50, the days 1 up to [daysLimit] */

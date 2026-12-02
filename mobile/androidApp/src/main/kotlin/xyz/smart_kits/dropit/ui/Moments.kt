@@ -8,7 +8,9 @@ import xyz.smart_kits.dropit.shared.Plans
 // When the app says something about the plan, and when it keeps quiet.
 //
 // Nothing here draws anything: it decides. The rules are the ones the notes follow —
-//   · only under pressure (a limit close, the trial ending, the paid plan ending); never a reason of its own;
+//   · only under pressure (a limit close, the paid plan ending); never a reason of its own;
+//   · real-time delivery is always on for Free, so the service gives no end date for it ([Me.realtimeUntil] is null) and the trial
+//     notes below (T1–T3, [TrialStage], the settings line T0) never come up; they stay, null-safe, for a service that sets an end again;
 //   · each note once per period, and a note that was waved away does not come back in that period;
 //   · one at a time: a limit that was just met, then a paid plan ending, then the trial, then a limit that is close;
 //   · nothing about Free for an account that is Paid;
@@ -69,8 +71,8 @@ data class Enjoyed(val days: Int?, val items: Int?, val devices: Int?) {
     val any: Boolean get() = days != null || items != null || devices != null
 }
 
-/** Prices as the service lists them, written for people: null when the service did not say (or the account can't have that price) */
-data class Prices(val trial: String?, val trialListed: String?, val year: String?, val once: String?)
+/** Lifetime's price, written for people; null when the service did not say */
+data class Prices(val life: String?)
 
 fun utcDay(ms: Long): Long = ms / DAY_MS
 
@@ -174,18 +176,11 @@ const val RICH_ITEMS = 10
  */
 fun richTrialCopy(me: Me): Boolean = (me.itemsTotal ?: 0) >= RICH_ITEMS || me.devicesUsed > 1
 
-/** The prices the notes may name: what is listed (the first month's only for an account that can still have it). Not open for sale: nothing */
-fun pricesOf(catalog: Catalog?, trialAvailable: Boolean, open: Boolean): Prices {
-    if (!open || catalog == null) return Prices(null, null, null, null)
-    val year = catalog.offer("year")
-    val once = catalog.offer("year_once")
-    val listed = if (year?.trialCents != null) Plans.money(year.trialCents!!, year.currency) else null
-    return Prices(
-        trial = listed.takeIf { trialAvailable },
-        trialListed = listed,
-        year = year?.let { Plans.money(it.cents, it.currency) },
-        once = once?.let { Plans.money(it.cents, it.currency) },
-    )
+/** The prices the notes may name: lifetime's, as listed. Not open for sale: nothing */
+fun pricesOf(catalog: Catalog?, open: Boolean): Prices {
+    if (!open || catalog == null) return Prices(null)
+    val life = catalog.offer("life") ?: return Prices(null)
+    return Prices(life = Plans.money(life.cents, life.currency))
 }
 
 class Moments(private val memory: MomentMemory) {
@@ -207,13 +202,8 @@ class Moments(private val memory: MomentMemory) {
     fun observe(me: Me, now: Long) {
         val last = state("plan")
         if (me.paid) {
-            if (last == "free") {
-                setState("p4", paidPeriod(me))
-                setState("p4trial", state("trial") ?: "")
-            }
+            if (last == "free") setState("p4", paidPeriod(me))
             setState("everpaid", paidPeriod(me))
-        } else {
-            setState("trial", me.trialAvailable.toString())
         }
         setState("plan", if (me.paid) "paid" else "free")
     }
@@ -225,9 +215,6 @@ class Moments(private val memory: MomentMemory) {
 
     /** Whether the account has ever been on a paid plan, as far as this phone knows: it saw one, or the service still gives an end date */
     fun everPaid(me: Me): Boolean = state("everpaid") != null || (me.paidUntil ?: 0) > 0
-
-    /** The first month was on offer when the account last looked free: what the "you now have" card can say about the price */
-    fun firstMonthWasOffered(): Boolean = state("p4trial") == "true"
 
     private fun paidPeriod(me: Me) = me.paidUntil?.toString() ?: "life"
 

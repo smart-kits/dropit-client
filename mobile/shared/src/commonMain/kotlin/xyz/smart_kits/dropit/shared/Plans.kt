@@ -29,20 +29,17 @@ data class PlanLimits(
     /** Files one account may download in a day */
     val downloads: Int,
     val queue: Int,
-    /** Days of real-time delivery a free account starts with; null: always on */
+    /** Days of real-time delivery a free account starts with; null: always on (the case today) */
     val realtimeTrialDays: Int?,
 )
 
 /** One plan on sale, as the service lists it. Money is in the smallest unit (cents) */
 data class Offer(
-    /** year (the subscription) · year_once (one year, paid once) · life (paid once, for good) */
+    /** life (paid once, for good) is the only one on sale */
     val id: String,
     val kind: String,
     val cents: Long,
     val currency: String,
-    /** The first month's price and length, when the subscription starts with one */
-    val trialCents: Long?,
-    val trialDays: Int?,
 )
 
 /** The service's answer to GET /v1/plans */
@@ -55,16 +52,8 @@ data class Catalog(
 ) {
     fun offer(id: String): Offer? = offers.firstOrNull { it.id == id }
 
-    /** All three ways to pay can be pressed: the service says it is open and every plan has a price */
-    val canBuy: Boolean get() = open && offer("year") != null && offer("year_once") != null && offer("life") != null
-
-    /** How much the subscription costs less than the same year paid once, in whole percent: the number on the sale sticker */
-    val yearSaves: Int?
-        get() {
-            val y = offer("year")?.cents ?: return null
-            val o = offer("year_once")?.cents?.takeIf { it > 0 } ?: return null
-            return ((1 - y.toDouble() / o) * 100 + .5).toInt()
-        }
+    /** Lifetime can be pressed: the service says it is open and the plan has a price */
+    val canBuy: Boolean get() = open && offer("life") != null
 
     companion object {
         fun from(o: JsonObject): Catalog? = runCatching {
@@ -72,14 +61,11 @@ data class Catalog(
             val offers = o["plans"]?.jsonArray?.mapNotNull { e ->
                 val p = e.jsonObject
                 val price = p["price"]?.jsonObject ?: return@mapNotNull null
-                val trial = p["trial"]?.takeIf { it is JsonObject }?.jsonObject
                 Offer(
                     id = p["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null,
                     kind = p["kind"]?.jsonPrimitive?.contentOrNull ?: "",
                     cents = price["cents"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null,
                     currency = price["currency"]?.jsonPrimitive?.contentOrNull ?: "USD",
-                    trialCents = trial?.get("cents")?.jsonPrimitive?.longOrNull,
-                    trialDays = trial?.get("days")?.jsonPrimitive?.intOrNull,
                 )
             }.orEmpty()
             val limits = o["limits"]?.jsonObject
@@ -95,7 +81,7 @@ data class Catalog(
 }
 
 object Plans {
-    val defaultFree = PlanLimits(days = 1, spaceMB = 30, fileMB = 10, devices = 2, perDay = 20, downloads = 300, queue = 100, realtimeTrialDays = 14)
+    val defaultFree = PlanLimits(days = 7, spaceMB = 100, fileMB = 10, devices = 2, perDay = 7, downloads = 20, queue = 100, realtimeTrialDays = null)
     val defaultPaid = PlanLimits(days = 10, spaceMB = 500, fileMB = 100, devices = 10, perDay = 300, downloads = 3000, queue = 1000, realtimeTrialDays = null)
 
     /** Within an hour of the last answer: no request. After that it is asked for again, and the kept one is drawn until the new one comes */
@@ -113,15 +99,8 @@ object Plans {
         )
     }
 
-    /** Space as it is written, the way the website writes it: "30 MB", "1 GB" */
+    /** Space as it is written, the way the website writes it: "100 MB", "1 GB" */
     fun space(mb: Int): String = if (mb % 1024 == 0) "${mb / 1024} GB" else "$mb MB"
-
-    /** What a year costs per month, in cents, rounded: $19.90 a year is about $1.66 a month. Null when it can't be said */
-    fun perMonthCents(yearCents: Long): Long? = if (yearCents > 0) (yearCents + 6) / 12 else null
-
-    /** How many years of the yearly plan the lifetime price is, to one decimal: $49.90 against $19.90 is 2.5. Null when it can't be said */
-    fun lifetimeInYears(lifeCents: Long, yearCents: Long): Double? =
-        if (lifeCents > 0 && yearCents > 0) kotlin.math.round(lifeCents * 10.0 / yearCents) / 10.0 else null
 
     /** A price as it is written, with its currency's sign and always with cents, the way the website and checkout write it: "$19.90" */
     fun money(cents: Long, currency: String = "USD"): String {

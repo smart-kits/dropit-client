@@ -6,17 +6,11 @@
     <string name="mo_see_plans">See plans</string>
     <string name="mo_see_paid">See Paid</string>
     <string name="mo_keep">Keep real-time delivery</string>
-    <string name="mo_keep_trial">Keep real-time · first month %1$s</string>
-    <string name="mo_keep_year">Keep real-time · %1$s a year</string>
-    <string name="mo_fine_after">Then %1$s a year, cancel anytime</string>
-    <string name="mo_fine_cancel">Cancel anytime</string>
-    <string name="mo_renew">Renew a year · %1$s</string>
     <string name="mo_reopen">Get Paid again</string>
     <string name="mo_manage">Manage subscription</string>
 
     <!-- The pill at the top of the home screen -->
-    <string name="mo_pill_trial">Upgrade · first month %1$s</string>
-    <string name="mo_pill_year">Upgrade · %1$s a year</string>
+    <string name="mo_pill_life">Upgrade · %1$s for life</string>
 
     <!-- Settings, under the plan -->
     <plurals name="mo_t0">
@@ -64,7 +58,6 @@
 
     <!-- What Paid keeps, as short ticked phrases side by side; a part the service did not give is left out -->
     <string name="mo_perk">✓ %1$s</string>
-    <string name="mo_perk_realtime">Real-time delivery</string>
     <string name="mo_perk_per_day">%1$d items a day</string>
     <string name="mo_perk_file">%1$d MB files</string>
     <string name="mo_perk_devices">%1$d devices</string>
@@ -83,16 +76,14 @@
 
     <!-- Paid plan: ending soon (P1), ended (P2), started (P4) -->
     <string name="mo_p1_head">Paid ends on %1$s</string>
-    <string name="mo_p1_tail">After that you’ll have to open the app to get new items. Renew a year and they keep coming instantly.</string>
+    <string name="mo_p1_tail">After that the account goes back to Free.</string>
     <string name="mo_p2_head">Paid has ended</string>
-    <string name="mo_p2_body">The account is back on Free, so you’ll have to open the app to get new items. Get Paid again and real-time delivery is back at once.</string>
+    <string name="mo_p2_body">The account is back on Free. Get Paid again for the higher limits.</string>
     <string name="mo_p2_kept">What you already sent keeps its Paid terms until %1$s.</string>
-    <string name="mo_p4_now">Paid is on. You now have: %1$d items a day, %2$d MB files, %3$d devices, %4$d-day retention, real-time delivery always on.</string>
-    <string name="mo_p4_sub_trial">First month %1$s, then %2$s a year, renewing automatically; cancel anytime under “Manage subscription”.</string>
-    <string name="mo_p4_sub">%1$s a year, renewing automatically; cancel anytime under “Manage subscription”.</string>
+    <string name="mo_p4_now">Paid is on. You now have: %1$d items a day, %2$d MB files, %3$d devices, %4$d-day retention.</string>
     <string name="mo_p4_sub_plain">Renews automatically; cancel anytime under “Manage subscription”.</string>
     <string name="mo_p4_once">Valid until %1$s; it won’t renew by itself.</string>
-    <string name="mo_p4_life">For life (limited early-bird).</string>
+    <string name="mo_p4_life">For life.</string>
 
     <!-- Beside what was just sent: the day's items or the space is close -->
     <string name="mo_n1">%1$d of %2$d items today; resets at %3$s.</string>

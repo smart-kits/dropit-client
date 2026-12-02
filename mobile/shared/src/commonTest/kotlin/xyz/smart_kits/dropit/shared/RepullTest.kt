@@ -59,8 +59,9 @@ class RepullTest {
         assertEquals(1, REPULL_DEFAULT_DAYS)
         assertEquals(10, repullTrackDays(10))               // the track is as long as a paid plan keeps (the service's number)
         assertEquals(1, repullTrackDays(null))              // not known: just one day
-        assertEquals(1, repullDaysLimit(paid = false, keptDays = 1, paidDays = 10))    // free: one, though the track shows ten
-        assertEquals(1, repullDaysLimit(paid = false, keptDays = 10, paidDays = 10))
+        assertEquals(1, repullDaysLimit(paid = false, keptDays = 1, paidDays = 10))    // free keeping one day: one, though the track shows ten
+        assertEquals(7, repullDaysLimit(paid = false, keptDays = 7, paidDays = 10))    // free keeps 7 days since 12-01: up to 7
+        assertEquals(1, repullDaysLimit(paid = false, keptDays = null, paidDays = 10)) // free, number not known: one
         assertEquals(10, repullDaysLimit(paid = true, keptDays = 10, paidDays = 10))
         assertEquals(7, repullDaysLimit(paid = true, keptDays = 7, paidDays = 10))     // kept less than the plan: the account's number
         assertEquals(10, repullDaysLimit(paid = true, keptDays = 30, paidDays = 10))   // never past the track

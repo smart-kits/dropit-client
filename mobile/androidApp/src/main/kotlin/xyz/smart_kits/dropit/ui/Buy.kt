@@ -39,7 +39,7 @@ class Buy(private val ctx: Context, private val scope: CoroutineScope) {
     var error by mutableStateOf<Throwable?>(null)
 
     /** [why]: the limit that was just met, if that is what brought the person (anything that is not a limit of a plan is left out). [onOpened]: the browser has the checkout */
-    fun start(from: String, why: String? = null, plan: String = "year", onOpened: () -> Unit = {}) {
+    fun start(from: String, why: String? = null, plan: String = "life", onOpened: () -> Unit = {}) {
         if (opening != null) return
         opening = plan; error = null
         scope.launch {

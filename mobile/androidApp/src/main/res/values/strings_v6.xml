@@ -158,11 +158,10 @@
 
     <!-- Plans -->
     <string name="plan_head">dropit Paid</string>
-    <string name="plan_tagline">Real-time delivery, bigger files, more devices</string>
-    <string name="plan_chip_first">First month %1$s</string>
-    <string name="plan_chip_save">Save %1$d%%</string>
-    <string name="plan_buy_once">Buy a year · %1$s</string>
-    <string name="plan_buy_life">Buy lifetime · %1$s</string>
+    <string name="plan_tagline">Higher limits, bigger files, more devices</string>
+    <string name="plan_chip_early">Early bird</string>
+    <string name="plan_deal_line">Limited-time surprise deal</string>
+    <string name="plan_buy_now">Buy lifetime</string>
 
     <!-- Update -->
     <string name="update_page_title">New version %1$s</string>

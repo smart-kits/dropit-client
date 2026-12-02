@@ -189,7 +189,7 @@ object Requests {
     fun plans() = RequestSpec("GET", "/v1/plans", auth = false)
 
     /**
-     * Where to pay for `plan` (year, year_once or life): the answer holds `checkout_url`, opened in the browser. [from] is where in the
+     * Where to pay for `plan` (life is the only one on sale): the answer holds `checkout_url`, opened in the browser. [from] is where in the
      * app the person pressed (one of [UpgradeFrom]) and [why] the limit that was just met, if that is what brought them: both are only
      * counted, they change nothing about what is offered
      */
