@@ -8,7 +8,7 @@ A link from your phone, a paragraph from your browser, a file from your terminal
 and a few seconds later it's in Obsidian, in a folder on your computer, or in any browser.
 No chat to scroll, no "send to" to pick — just your own devices.
 
-Items are kept for 1 day after they're sent (10 days on a paid plan): dropit delivers, it doesn't store.
+Items are kept for 7 days after they're sent (10 days on a paid plan): dropit delivers, it doesn't store.
 
 This repository holds the open-source clients. The Obsidian plugin has its own:
 [smart-kits/dropit-obsidian](https://github.com/smart-kits/dropit-obsidian).

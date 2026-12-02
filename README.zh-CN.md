@@ -7,7 +7,7 @@
 手机上的一个链接、浏览器里的一段话、终端里的一个文件：一下投进去，几秒后它就在 Obsidian 里、
 电脑的某个文件夹里、任何一个浏览器里。不用翻聊天记录，不用选「发给谁」—— 只在你自己的设备之间。
 
-投递后保留 1 天（付费版 10 天）：dropit 负责送到，不负责存着。
+投递后保留 7 天（付费版 10 天）：dropit 负责送到，不负责存着。
 
 这个仓库是开源的各个客户端。Obsidian 插件在单独的仓库：
 [smart-kits/dropit-obsidian](https://github.com/smart-kits/dropit-obsidian)。

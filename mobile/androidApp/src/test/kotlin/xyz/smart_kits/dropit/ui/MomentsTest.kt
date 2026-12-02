@@ -183,17 +183,6 @@ class MomentsTest {
         assertNull(m2.homeCard(paid, now))
     }
 
-    @Test fun `whether the first month was on offer before paying is kept for the card's price words`() {
-        val m = moments()
-        m.observe(me(trialAvailable = true), now)
-        m.observe(me(plan = "paid", paidKind = "year", paidUntil = now + day, renews = true, trialAvailable = false), now)
-        assertTrue(m.firstMonthWasOffered())
-        val n = moments()
-        n.observe(me(trialAvailable = false), now)
-        n.observe(me(plan = "paid", paidKind = "year", paidUntil = now + day, renews = true, trialAvailable = false), now)
-        assertFalse(n.firstMonthWasOffered())
-    }
-
     @Test fun `a lifetime plan that just began has its card with the period life`() {
         val m = moments()
         m.observe(me(), now)
@@ -386,17 +375,27 @@ class MomentsTest {
         assertNull(trialDays(me(trialDays = 0), 0))
     }
 
-    @Test fun `prices are named only when paying is open, and the first month only for an account that can still have it`() {
+    @Test fun `only lifetime is priced, and only when paying is open`() {
         val catalog = Catalog.from(Json.parseToJsonElement(
             """{"payments":{"open":true},"plans":[
-                {"id":"year","kind":"subscription","price":{"cents":1990,"currency":"USD"},"trial":{"cents":190,"days":30}},
-                {"id":"year_once","kind":"once","price":{"cents":2990,"currency":"USD"}},
-                {"id":"life","kind":"lifetime","price":{"cents":4990,"currency":"USD"}}]}""",
+                {"id":"life","kind":"lifetime","price":{"cents":990,"currency":"USD"},"trial":null}]}""",
         ).jsonObject)
-        assertEquals(Prices("$1.90", "$1.90", "$19.90", "$29.90"), pricesOf(catalog, true, open = true))
-        assertEquals(Prices(null, "$1.90", "$19.90", "$29.90"), pricesOf(catalog, false, open = true))
-        assertEquals(Prices(null, null, null, null), pricesOf(catalog, true, open = false))
-        assertEquals(Prices(null, null, null, null), pricesOf(null, true, open = true))
+        assertEquals(Prices("$9.90"), pricesOf(catalog, open = true))
+        assertEquals(Prices(null), pricesOf(catalog, open = false))
+        assertEquals(Prices(null), pricesOf(null, open = true))
+        // an old yearly plan is not priced any more, even if the service still listed it
+        val yearOnly = Catalog.from(Json.parseToJsonElement(
+            """{"payments":{"open":true},"plans":[{"id":"year","kind":"subscription","price":{"cents":1990,"currency":"USD"}}]}""",
+        ).jsonObject)
+        assertEquals(Prices(null), pricesOf(yearOnly, open = true))
+    }
+
+    @Test fun `a free account with real-time always on has no trial stage, card or line`() {
+        val free = me(realtimeUntil = null, createdAt = now - 3 * day)
+        assertEquals(TrialStage.NONE, trialStage(free, now))
+        assertNull(moments().homeCard(free, now))
+        assertNull(moments().settingsLine(free, now))
+        assertFalse(moments().pressure(free, now, now, moments().homeCard(free, now)))
     }
 
     @Test fun `the next UTC midnight is the start of the next UTC day`() {
@@ -443,7 +442,6 @@ class MomentsTest {
         assertTrue(m.seen("T1", "x"))
         assertFalse(m.keptNoteDue("a"))
         assertFalse(m.wallRecently(now))
-        assertFalse(m.firstMonthWasOffered())
         assertFalse(m.pressure(me(), now, now, null))
         // writing fails quietly
         m.mark("T1", "x"); m.markWall(now); m.observe(account, now); m.dismiss(Card(CardKind.P4, "y")); m.markNear(Near(NearKind.ITEMS, "1.a")); m.markKeptNote("a")

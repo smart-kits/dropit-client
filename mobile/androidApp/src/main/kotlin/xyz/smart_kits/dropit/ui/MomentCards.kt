@@ -62,13 +62,12 @@ private fun enjoyedSentence(e: Enjoyed): String? {
 }
 
 /**
- * What Paid keeps, as short ticked phrases side by side: real-time delivery first, then only the numbers the service has given
+ * What Paid keeps, as short ticked phrases side by side: only the numbers the service has given
  * (null when its plan list was never answered), so nothing here is a number the app made up.
  */
 @Composable
 private fun perksLine(paid: PlanLimits): List<String> {
     val parts = listOfNotNull(
-        stringResource(R.string.mo_perk_realtime),
         paid.perDay.takeIf { it > 0 }?.let { stringResource(R.string.mo_perk_per_day, it) },
         paid.fileMB.takeIf { it > 0 }?.let { stringResource(R.string.mo_perk_file, it) },
         paid.devices.takeIf { it > 0 }?.let { stringResource(R.string.mo_perk_devices, it) },
@@ -89,24 +88,13 @@ internal fun HomeMomentCard(card: Card, me: Me, now: Long, onDismiss: () -> Unit
     val c = ink
     val plans = ctx.app.plans
     val payOpen = BuildConfig.PAYMENTS && plans.offering
-    val prices = pricesOf(plans.catalog.value, me.trialAvailable, payOpen)
     val free = plans.free
     val paid = plans.paid
     val sep = stringResource(R.string.mo_sep)
     val keptDays = me.keptDays ?: free.days
     val days = trialDays(me, plans.catalog.value?.free?.realtimeTrialDays)
-    // Keeping real-time delivery is what the trial's cards are about. They are not a limit that was just met, so the button opens the plans
-    // (all three ways to pay laid out, the price on the button is the one the plans page will show); the checkout is one more press there
-    val keepLabel = when {
-        prices.trial != null -> stringResource(R.string.mo_keep_trial, prices.trial)
-        prices.year != null -> stringResource(R.string.mo_keep_year, prices.year)
-        else -> stringResource(R.string.mo_keep)
-    }
-    val fine = when {
-        prices.trial != null && prices.year != null -> stringResource(R.string.mo_fine_after, prices.year)
-        prices.year != null -> stringResource(R.string.mo_fine_cancel)
-        else -> null
-    }
+    // The trial cards (T1–T3) are never chosen while Free has real-time delivery for good (see Moments.homeCard); their button opens the plans
+    val keepLabel = stringResource(R.string.mo_keep)
     val keep: () -> Unit = { go(Screen.Plans(why = "realtime", from = UpgradeFrom.TRIAL_CARD)) }
     // The fuller wording for an account with a good deal behind it, the short one otherwise; what Paid keeps only where Paid can be had
     val rich = richTrialCopy(me)
@@ -119,13 +107,13 @@ internal fun HomeMomentCard(card: Card, me: Me, now: Long, onDismiss: () -> Unit
             // Inside the trial the account's age is within its days, so "in D days" is true
             val had = if (rich) enjoyedSentence(enjoyed(me, now, days, ended = false)) else null
             val tail = if (rich) stringResource(R.string.mo_trial_tail_rich) else pluralStringResource(R.plurals.mo_trial_tail, keptDays, keptDays)
-            CardParts(head, listOfNotNull(had, tail).joinToString(sep), perks, primary = if (payOpen) keepLabel to keep else null, fine = if (payOpen) fine else null)
+            CardParts(head, listOfNotNull(had, tail).joinToString(sep), perks, primary = if (payOpen) keepLabel to keep else null)
         }
         CardKind.T3 -> {
             // The trial is over, so the account is older than its days: what it has had is "so far", not "in D days"
             val had = if (rich) enjoyedSentence(enjoyed(me, now, days, ended = true).copy(days = null)) else null
             val tail = if (rich) stringResource(R.string.mo_t3_now_rich) else pluralStringResource(R.plurals.mo_t3_now, keptDays, keptDays)
-            CardParts(stringResource(R.string.mo_t3_head), listOfNotNull(had, tail).joinToString(sep), perks, primary = if (payOpen) keepLabel to keep else null, fine = if (payOpen) fine else null)
+            CardParts(stringResource(R.string.mo_t3_head), listOfNotNull(had, tail).joinToString(sep), perks, primary = if (payOpen) keepLabel to keep else null)
         }
         CardKind.P1 -> {
             val had = if (rich) enjoyedSentence(enjoyed(me, now, days, ended = false).copy(days = null)) else null
@@ -133,8 +121,6 @@ internal fun HomeMomentCard(card: Card, me: Me, now: Long, onDismiss: () -> Unit
                 stringResource(R.string.mo_p1_head, formatDate(me.paidUntil ?: now)),
                 listOfNotNull(had, stringResource(R.string.mo_p1_tail)).joinToString(sep),
                 if (known) perksLine(paid) else null,
-                primary = if (payOpen && prices.once != null) stringResource(R.string.mo_renew, prices.once) to { buy.start(UpgradeFrom.NOTICE, plan = "year_once") } else null,
-                primaryLoading = buy.opening == "year_once",
                 secondary = if (me.canManage && BuildConfig.PAYMENTS) stringResource(R.string.mo_manage) to { buy.manage() } else null,
             )
         }
@@ -146,11 +132,7 @@ internal fun HomeMomentCard(card: Card, me: Me, now: Long, onDismiss: () -> Unit
         CardKind.P4 -> {
             val sub = when {
                 me.paidKind == "life" -> stringResource(R.string.mo_p4_life)
-                me.renews == true -> when {
-                    ctx.app.moments.firstMonthWasOffered() && prices.trialListed != null && prices.year != null -> stringResource(R.string.mo_p4_sub_trial, prices.trialListed, prices.year)
-                    prices.year != null -> stringResource(R.string.mo_p4_sub, prices.year)
-                    else -> stringResource(R.string.mo_p4_sub_plain)
-                }
+                me.renews == true -> stringResource(R.string.mo_p4_sub_plain)
                 me.paidUntil != null -> stringResource(R.string.mo_p4_once, formatDate(me.paidUntil))
                 else -> null
             }

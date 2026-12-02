@@ -402,15 +402,10 @@ fun HomeScreen(
                             // Until the plan is known the pill's place is held, so it does not pop in and push things
                             Box(Modifier.size(width = 84.dp, height = 34.dp).clip(RoundedCornerShape(17.dp)).border(1.5.dp, c.line, RoundedCornerShape(17.dp)))
                         } else if (offering) {
-                            // Where an upgrade starts with nothing pressing: it says what it costs to leave the free plan (the first month's price when
-                            // the account can still have it, else the year's) and opens the plans, where all three ways to pay are laid out. It moves
-                            // only while something is close (see Moments.pressure), and only a few times
-                            val prices = pricesOf(ctx.app.plans.catalog.value, m.trialAvailable, open = true)
-                            val label = when {
-                                prices.trial != null -> stringResource(R.string.mo_pill_trial, prices.trial)
-                                prices.year != null -> stringResource(R.string.mo_pill_year, prices.year)
-                                else -> stringResource(R.string.action_upgrade)
-                            }
+                            // Where an upgrade starts with nothing pressing: it says what lifetime costs (when the service lists it) and opens the
+                            // plans. It moves only while something is close (see Moments.pressure), and only a few times
+                            val prices = pricesOf(ctx.app.plans.catalog.value, open = true)
+                            val label = prices.life?.let { stringResource(R.string.mo_pill_life, it) } ?: stringResource(R.string.action_upgrade)
                             PlanChip(label, moving = pressing, action = stringResource(R.string.chip_upgrade_label)) { go(Screen.Plans(from = UpgradeFrom.PILL)) }
                         }
                     }

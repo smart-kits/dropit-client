@@ -55,7 +55,7 @@ import xyz.smart_kits.dropit.ui.theme.sans
  * What the account is on, at the top of settings: its plan in large type with one line under it (the day a paid plan ends, or what a free
  * one has), then, quietly, the one thing worth knowing about it now (the trial's days, a paid plan that is about to end or renews by itself,
  * what is left of one that ended). A free account, when paying is on offer in this build, gets an outlined blue "Upgrade" that opens the
- * plans (red is for sending); a paid plan about to end gets "Renew a year". Under it, the way to the page that compares the plans.
+ * plans (red is for sending). Under it, the way to the page that compares the plans.
  */
 @Composable
 fun PlanCard(go: (Screen) -> Unit, modifier: Modifier = Modifier, buy: Buy = rememberBuy()) {
@@ -71,9 +71,7 @@ fun PlanCard(go: (Screen) -> Unit, modifier: Modifier = Modifier, buy: Buy = rem
     val now = remember(m) { System.currentTimeMillis() }
     LaunchedEffect(m) { ctx.app.moments.observe(m, now) }
     val canBuy = BuildConfig.PAYMENTS && plans.offering && plans.catalog.value?.canBuy == true && !m.paid
-    val prices = pricesOf(plans.catalog.value, m.trialAvailable, open = BuildConfig.PAYMENTS && plans.offering)
     val note = ctx.app.moments.settingsLine(m, now)
-    val canRenew = note?.kind == LineKind.P1 && BuildConfig.PAYMENTS && plans.offering && prices.once != null
     Panel(modifier) {
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             IconTile(Icons.Star, size = 40.dp)
@@ -108,12 +106,8 @@ fun PlanCard(go: (Screen) -> Unit, modifier: Modifier = Modifier, buy: Buy = rem
                     )
                 }
             }
-            // Cold ways to pay open the plans first; a renewal is one plain thing to do, so it goes straight to the checkout
+            // Opens the plans first (only lifetime is on sale, so there is nothing to renew)
             if (canBuy) Btn(stringResource(R.string.action_upgrade), { go(Screen.Plans(from = UpgradeFrom.SETTINGS)) }, tint = c.navy)
-            else if (canRenew) Btn(
-                stringResource(R.string.mo_renew, prices.once!!), { buy.start(UpgradeFrom.NOTICE, plan = "year_once") }, tint = c.navy,
-                loading = buy.opening == "year_once",
-            )
         }
         buy.error?.let { ErrorRow(it) }
         Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(1.dp).background(c.line))

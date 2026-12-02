@@ -142,7 +142,7 @@
     <string name="up_space">Get %1$s of space</string>
     <string name="up_queue">Queue up to %1$d items</string>
     <string name="up_devices">Add up to %1$d devices</string>
-    <string name="up_realtime">Keep real-time delivery</string>
+    <string name="up_realtime">Keep real-time on busy days</string>
     <string name="up_generic">See what Paid gives you</string>
     <string name="up_uploads">Keep uploading · a higher daily limit</string>
     <string name="up_downloads">Keep downloading — %1$d a day</string>
@@ -218,14 +218,7 @@
     </plurals>
     <string name="plan_first_days">First %1$d days</string>
     <string name="plan_always">Always on</string>
-    <string name="plan_per_year">/ year</string>
-    <string name="tile_year_name">Yearly</string>
-    <string name="tile_once_name">One year</string>
     <string name="tile_life_name">Lifetime</string>
-    <string name="tile_per_first_month">first month</string>
-    <string name="tile_year_note">renews each year · cancel anytime</string>
-    <string name="tile_trial_note">every limit lifted now · then %1$s a year · cancel anytime</string>
-    <string name="tile_once_note">pay once · no renewal</string>
     <string name="tile_life_note">pay once · yours for good</string>
     <string name="file_save">Save</string>
     <string name="file_limit">Today\'s downloads for this account are used up. They start again tomorrow.</string>
@@ -246,17 +239,6 @@
     <string name="menu_settings_sub">Language · real-time delivery · battery</string>
     <string name="menu_about_sub">Version · privacy</string>
     <string name="card_used">%1$s of %2$s used</string>
-    <string name="card_upgrade_trial">Upgrade: try a month for %1$s</string>
-    <string name="card_upgrade">Upgrade · %1$s a year</string>
-    <string name="tile_year_btn_trial">Try a month · %1$s</string>
-    <string name="tile_year_btn">Subscribe · %1$s a year</string>
-    <string name="tile_year_sub_trial">Then %1$s a year, about %2$s a month · cancel anytime</string>
-    <string name="tile_year_sub">About %1$s a month · renews each year, cancel anytime</string>
-    <string name="tile_life_sub">About %1$s years of the yearly plan, then nothing more to pay</string>
-    <string name="tile_life_btn">Buy lifetime</string>
-    <string name="tile_once_btn">Buy a year</string>
-    <string name="label_best_big">VALUE</string>
-    <string name="label_best_small">BEST</string>
     <string name="buy_unknown">Prices aren\'t available right now. Check your connection and try again.</string>
     <string name="buy_closed">Paid plans can\'t be bought right now. Free keeps working as it is.</string>
     <string name="buy_note">You pay in the browser; back here it takes effect by itself.</string>
@@ -272,16 +254,14 @@
     <string name="why_queue_sub">Items waiting free up as they expire. Paid can queue up to %1$d.</string>
     <string name="why_devices">All %1$d device slots are in use</string>
     <string name="why_devices_sub">Remove one you don’t use to add another, or go Paid: %1$d devices.</string>
-    <string name="why_realtime">Keep real-time delivery on</string>
-    <string name="why_realtime_over">Real-time delivery has ended</string>
-    <string name="why_realtime_over_sub">Paid brings it back: your other devices get items the moment they’re sent.</string>
+    <string name="why_realtime">Real-time delivery is paused for today</string>
     <string name="why_uploads">Today’s file uploads are used up</string>
     <string name="why_uploads_sub">Paid has a much higher daily limit.</string>
     <string name="why_downloads">Today’s downloads are used up (%1$d on Free)</string>
     <string name="why_downloads_sub">Paid downloads %1$d a day.</string>
     <string name="why_kept">That file has expired</string>
-    <string name="why_kept_sub">Free keeps items %1$d day, Paid keeps them %2$d days. An expired file can’t be brought back, but the next one will last.</string>
-    <string name="why_realtime_sub">Your other devices get items the moment they’re sent. Paid keeps it that way.</string>
+    <string name="why_kept_sub">Free keeps items %1$s, Paid keeps them %2$s. An expired file can’t be brought back, but the next one will last.</string>
+    <string name="why_realtime_sub">On a busy day Free real-time delivery pauses until midnight UTC, then comes back by itself. Opening the app still shows new items; Paid stays on.</string>
     <!-- Samples shown in the first-run pictures -->
     <string name="ob_sample_app">dropit · now</string>
     <string name="ob_sample_title">Text from MacBook</string>

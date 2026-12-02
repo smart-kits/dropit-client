@@ -107,7 +107,7 @@ class Strings private constructor(
                 "revokedReplaced" to "dropit was joined again on this phone, so this copy was signed out — join again to use it",
                 "noticeLocked" to "dropit · something new",
                 "realtimeOver" to "Real-time delivery trial ended",
-                "realtimeFull" to "Today's real-time delivery trial places are taken — it comes back tomorrow by itself; opening the app still shows new items",
+                "realtimeFull" to "Real-time delivery is paused for today because it is a busy day — it comes back by itself after midnight UTC; opening the app still shows new items",
                 "ticketsDay" to "Today's real-time delivery connections are used up — it comes back tomorrow by itself",
             ),
             formats = mapOf(
@@ -157,7 +157,7 @@ class Strings private constructor(
                 "revokedReplaced" to "这台手机上重新加入过 dropit，这一份已退出 —— 要用请重新加入",
                 "noticeLocked" to "dropit · 新内容",
                 "realtimeOver" to "实时送达的体验已结束",
-                "realtimeFull" to "今天实时送达的体验名额满了，明天自动恢复；打开 App 仍能看到新内容",
+                "realtimeFull" to "今天使用高峰，实时送达先暂停了，UTC 零点后自动恢复；打开 App 仍能看到新内容",
                 "ticketsDay" to "今天实时送达的连接次数用完了，明天自动恢复",
             ),
             formats = mapOf(

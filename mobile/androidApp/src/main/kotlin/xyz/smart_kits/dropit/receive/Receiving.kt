@@ -56,7 +56,7 @@ sealed interface ReceiveStatus {
     data class Connection(val connected: Boolean, val retryAtMs: Long? = null) : ReceiveStatus
     /**
      * The service said real-time is not this account's right now. [why]`.key` tells which:
-     * `realtimeOver` (the free trial is over: stays until the account changes), `realtimeFull` (today's places are taken: comes back after
+     * `realtimeOver` (the free trial is over: stays until the account changes), `realtimeFull` (a busy day paused it: comes back after
      * midnight UTC by itself), `ticketsDay` (this phone used its connections for today: same). In the last two the service keeps waiting.
      */
     data class Refused(val why: Message) : ReceiveStatus

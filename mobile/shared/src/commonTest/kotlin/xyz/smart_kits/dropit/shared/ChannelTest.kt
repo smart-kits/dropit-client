@@ -38,7 +38,7 @@ class ChannelTest {
         val full = chooseChannel(true, Probe.Refused(refused("trial_full")))
         assertEquals(Choice(Channel.OFF, Message("realtimeOver")), over)
         assertEquals(Choice(Channel.OFF, Message("realtimeFull")), full)
-        assertEquals("今天实时送达的体验名额满了，明天自动恢复；打开 App 仍能看到新内容", Strings.ZH.render(full.why!!))
+        assertEquals("今天使用高峰，实时送达先暂停了，UTC 零点后自动恢复；打开 App 仍能看到新内容", Strings.ZH.render(full.why!!))
         assertEquals("实时送达的体验已结束", Strings.ZH.render(over.why!!))
         // any other refusal is about push, not about the account: a connection may still work
         assertEquals(Choice(Channel.CONNECTION), chooseChannel(true, Probe.Refused(ApiError(502, "PUSH_FAILED", JsonObject(emptyMap())))))

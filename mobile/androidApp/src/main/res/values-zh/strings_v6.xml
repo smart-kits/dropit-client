@@ -147,11 +147,10 @@
 
     <!-- 套餐 -->
     <string name="plan_head">dropit 付费版</string>
-    <string name="plan_tagline">实时送达、更大的文件、更多设备</string>
-    <string name="plan_chip_first">首月 %1$s</string>
-    <string name="plan_chip_save">省 %1$d%%</string>
-    <string name="plan_buy_once">买一年 · %1$s</string>
-    <string name="plan_buy_life">买终身 · %1$s</string>
+    <string name="plan_tagline">更高的额度、更大的文件、更多设备</string>
+    <string name="plan_chip_early">早鸟价</string>
+    <string name="plan_deal_line">限时惊喜特价</string>
+    <string name="plan_buy_now">立即购买终身</string>
 
     <!-- 更新 -->
     <string name="update_page_title">有新版本 %1$s</string>

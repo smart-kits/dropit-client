@@ -6,17 +6,13 @@
     <string name="mo_see_plans">看看套餐</string>
     <string name="mo_see_paid">了解付费版</string>
     <string name="mo_keep">保留实时送达</string>
-    <string name="mo_keep_trial">保留实时送达 · 首月 %1$s</string>
-    <string name="mo_keep_year">保留实时送达 · %1$s/年</string>
-    <string name="mo_fine_after">之后 %1$s/年，可随时取消</string>
-    <string name="mo_fine_cancel">可随时取消</string>
-    <string name="mo_renew">续一年 · %1$s</string>
     <string name="mo_reopen">再开通</string>
     <string name="mo_manage">管理订阅</string>
 
-    <string name="mo_pill_trial">升级 · 首月 %1$s</string>
-    <string name="mo_pill_year">升级 · %1$s/年</string>
+    <!-- The pill at the top of the home screen -->
+    <string name="mo_pill_life">升级 · 终身 %1$s</string>
 
+    <!-- Settings, under the plan -->
     <plurals name="mo_t0">
         <item quantity="other">实时送达还剩 %1$d 天</item>
     </plurals>
@@ -51,7 +47,6 @@
     <string name="mo_enjoy_f">%1$d 台设备都是立刻收到。</string>
 
     <string name="mo_perk">✓ %1$s</string>
-    <string name="mo_perk_realtime">实时送达</string>
     <string name="mo_perk_per_day">每天 %1$d 条</string>
     <string name="mo_perk_file">文件 %1$d MB</string>
     <string name="mo_perk_devices">%1$d 台设备</string>
@@ -66,16 +61,14 @@
     <string name="mo_t3_now_rich">现在起要打开 App 才收得到；保留实时送达，继续不用打开就到。</string>
 
     <string name="mo_p1_head">付费版到 %1$s 结束</string>
-    <string name="mo_p1_tail">到期后要打开 App 才收得到新内容；续一年，继续不用打开就到。</string>
+    <string name="mo_p1_tail">到期后账号回到免费版。</string>
     <string name="mo_p2_head">付费版已结束</string>
-    <string name="mo_p2_body">账号回到免费版，别的设备要打开 App 才收得到新内容。再开通，实时送达马上回来。</string>
+    <string name="mo_p2_body">账号回到免费版。再开通，更高的额度马上回来。</string>
     <string name="mo_p2_kept">之前投的内容仍按付费版保留到 %1$s。</string>
-    <string name="mo_p4_now">已开通付费版。现在起：每天 %1$d 条、单个文件 %2$d MB、%3$d 台设备、保留 %4$d 天、实时送达一直有。</string>
-    <string name="mo_p4_sub_trial">首月 %1$s，之后每年 %2$s 自动续费，可在「管理订阅」随时取消。</string>
-    <string name="mo_p4_sub">每年 %1$s 自动续费，可在「管理订阅」随时取消。</string>
+    <string name="mo_p4_now">已开通付费版。现在起：每天 %1$d 条、单个文件 %2$d MB、%3$d 台设备、保留 %4$d 天。</string>
     <string name="mo_p4_sub_plain">自动续费，可在「管理订阅」随时取消。</string>
     <string name="mo_p4_once">有效到 %1$s，不会自动续费。</string>
-    <string name="mo_p4_life">终身有效（限量早鸟）。</string>
+    <string name="mo_p4_life">终身有效。</string>
 
     <string name="mo_n1">今天已投 %1$d / %2$d 条，%3$s 恢复。</string>
     <string name="mo_n1_paid">付费版每天 %1$d 条。</string>
