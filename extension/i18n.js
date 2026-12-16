@@ -159,6 +159,10 @@ const EN = {
   recvBatch: (texts, files) => (!files ? 'Text' : texts ? `Text + ${files} file${files === 1 ? '' : 's'}` : `${files} file${files === 1 ? '' : 's'}`),
   recvDownloadLabel: (what) => `Download: ${what}`,
   recvRefresh: 'Refresh',
+  recvPulling: (n) => (n ? `${n} received so far, more coming…` : 'Receiving…'),
+  recvGot: (n) => `Received ${n} item${n === 1 ? '' : 's'}`,
+  recvMore: (n) => `Received ${n}. There is more: press Refresh to go on.`,
+  recvNothing: 'Nothing new',
   recvGone: 'This file is no longer available',
   // The same, for a free account that Paid would suit: how long each plan keeps items (days from the service; none known, none written)
   recvGoneKept: (free, paid) => `This file is no longer available — Free keeps items ${free} day${free === 1 ? '' : 's'}, Paid keeps them ${paid} days`,
@@ -222,7 +226,6 @@ const EN = {
     rcvHow: 'Get a code on a device that has full access (the one where you created the account, Obsidian, the web inbox…) and enter it here. This browser joins again in its own place, so no extra device slot is used.',
     rcvGo: 'Agree and turn on',
   },
-  issueBody: (env) => `What happened, or what you'd like:\n\n\n---\n${env}\n\nPlease don't paste a token (dk_…) or anything private: issues are public.`,
 };
 
 const ZH = {
@@ -363,6 +366,10 @@ const ZH = {
   recvBatch: (texts, files) => (!files ? '文字' : texts ? `文字 + ${files} 个文件` : `${files} 个文件`),
   recvDownloadLabel: (what) => `下载：${what}`,
   recvRefresh: '刷新',
+  recvPulling: (n) => (n ? `已收到 ${n} 条，还在继续…` : '正在接收…'),
+  recvGot: (n) => `收到 ${n} 条`,
+  recvMore: (n) => `收到 ${n} 条，还有更多，点「刷新」继续。`,
+  recvNothing: '没有新内容',
   recvGone: '这个文件已经取不到了',
   recvGoneKept: (free, paid) => `这个文件已经取不到了 —— 免费版内容保留 ${free} 天，付费版保留 ${paid} 天`,
   recvFrom: (name) => `来自 ${name}`,
@@ -424,7 +431,6 @@ const ZH = {
     rcvHow: '在有完整权限的设备上（建号的那台、Obsidian、网页收件箱……）拿一个配对码，填在这里。这台浏览器会在原来的位置重新加入一次，不会多占一台设备的名额。',
     rcvGo: '同意并开启',
   },
-  issueBody: (env) => `发生了什么，或者你希望怎样：\n\n\n---\n${env}\n\n请不要贴 token（dk_ 开头）或私人内容：issue 是公开的。`,
 };
 
 export const STRINGS = { en: EN, zh: ZH };

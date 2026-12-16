@@ -79,23 +79,31 @@ export function mergeReceived(list, items, selfId, now = Date.now()) {
  * The first time (no position yet) it starts from the beginning and the list keeps the newest RECEIVED_MAX of what others sent —
  * nothing pops up anywhere, so showing the recent past is the useful thing, and the service only hands over what arrived
  * after this browser joined.
- * `pull(path)` returns the answer ({ items, has_more, next_after }); `local` is chrome.storage.local.
+ * `pull(path)` returns the answer ({ items, has_more, next_after }); `local` is chrome.storage.local. `onPage(added)`: how many are in so far, after each page with more to come.
+ * The service learns how far this browser got from where its next request starts, so once something was listed and nothing more waits, it asks one
+ * more time (`why=ack`): the sender sees it arrived now, not the next time the popup is opened. That request may fail: everything is listed already.
  * @returns {{ list: object[], added: number, more: boolean }}
  */
-export async function refreshReceived({ pull, selfId, why, local, now = Date.now() }) {
+export async function refreshReceived({ pull, selfId, why, local, now = Date.now(), onPage = () => {} }) {
   const stored = await local.get([RECEIVED_KEY, CURSOR_KEY]);
   let after = Number.isInteger(stored[CURSOR_KEY]) && stored[CURSOR_KEY] >= 0 ? stored[CURSOR_KEY] : 0;
   let list = (Array.isArray(stored[RECEIVED_KEY]) ? stored[RECEIVED_KEY] : []).filter((e) => fresh(e, now));
-  let added = 0, more = false;
-  for (let page = 0; page < PAGES_PER_REFRESH; page++) {
-    const res = await pull(pullPath(after, why));
+  let added = 0, more = false, confirming = false;
+  for (let page = 0; page < PAGES_PER_REFRESH + (confirming ? 1 : 0); page++) {
+    let res;
+    try { res = await pull(pullPath(after, confirming ? 'ack' : why)); } catch (err) {
+      if (confirming) break;
+      throw err;
+    }
     const merged = mergeReceived(list, res?.items, selfId, now);
     list = merged.list;
     added += merged.added;
     if (Number.isInteger(res?.next_after) && res.next_after > after) after = res.next_after;
     await local.set({ [RECEIVED_KEY]: list, [CURSOR_KEY]: after });
     more = !!res?.has_more;
-    if (!more) break;
+    if (more) onPage(added);
+    else if (confirming || !added) break;
+    else confirming = true;
   }
   return { list, added, more };
 }

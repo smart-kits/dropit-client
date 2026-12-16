@@ -29,11 +29,9 @@ $('compose').placeholder = t.html.placeholder;
 $('pair-close').setAttribute('aria-label', t.html.closePair);
 Object.assign($('privacy'), { href: PRIVACY_URL, textContent: t.privacyLink });
 
-// A new issue with the version and browser filled in — never anything from this account
+// The feedback page: it is told this is the extension and which version — never anything from this account
 const version = chrome.runtime.getManifest().version;
-$('issue').href = 'https://github.com/smart-kits/dropit-client/issues/new'
-  + `?title=${encodeURIComponent(`[Chrome extension ${version}] `)}`
-  + `&body=${encodeURIComponent(t.issueBody(`Extension: ${version} · ${navigator.userAgent}`))}`;
+$('issue').href = `https://dropit.smart-kits.xyz/feedback?client=ext&v=${encodeURIComponent(version)}&lang=${document.documentElement.lang.startsWith('zh') ? 'zh' : 'en'}`;
 
 // status: File → 'busy' | 'done' while a batch is going out
 // pick: where the next send goes when chosen in the panel — undefined = the default, null = every device, else ids
@@ -890,6 +888,14 @@ async function openReceivedFile(e, btn) {
   }
 }
 
+/** A quiet line under the heading: what is going on, or how many came. `keep` leaves it there (there is more to do), otherwise it goes after a moment */
+let recvLineTimer = 0;
+function recvLine(text, keep = false) {
+  clearTimeout(recvLineTimer);
+  $('recv-line').textContent = text;
+  if (text && !keep) recvLineTimer = setTimeout(() => { $('recv-line').textContent = ''; }, 4_000);
+}
+
 /** Fetch what is new. `why`: 'open' (the popup was opened) or 'manual' (Refresh was pressed). One at a time. */
 const OPEN_PULL_GAP_MS = 20_000;     // opening the popup again within this long shows the list as it is
 const MANUAL_PULL_GAP_MS = 3_000;    // Refresh pressed again within this long does nothing
@@ -908,9 +914,13 @@ async function pullReceived(why) {
   button.setAttribute('aria-busy', 'true');
   button.disabled = true;
   recvNote('');
+  const slow = setTimeout(() => recvLine(t.recvPulling(0), true), 400);      // most are over before anyone could read it
+  let said = '';
   try {
     const { device_id, [OWN_IDS_KEY]: before } = await store.get();
-    await refreshReceived({ pull, selfId: ownIds(device_id, before), why, local: chrome.storage.local });
+    const r = await refreshReceived({ pull, selfId: ownIds(device_id, before), why, local: chrome.storage.local, onPage: (n) => { clearTimeout(slow); recvLine(t.recvPulling(n), true); } });
+    said = r.more ? t.recvMore(r.added) : r.added ? t.recvGot(r.added) : why === 'manual' ? t.recvNothing : '';
+    received.more = r.more;
     await chrome.storage.local.set({ [RECV_AT_KEY]: Date.now() });
   } catch (err) {
     if (authLost(err)) return render(err.message);
@@ -920,6 +930,8 @@ async function pullReceived(why) {
     }
     recvNote(err.message, err.data);
   } finally {
+    clearTimeout(slow);
+    recvLine(said, !!said && received.more === true);
     received.busy = false;
     button.setAttribute('aria-busy', 'false');
     button.disabled = false;

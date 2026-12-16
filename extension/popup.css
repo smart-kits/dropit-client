@@ -397,6 +397,8 @@ button:disabled { opacity: .6; cursor: default; }
 @media (prefers-reduced-motion: reduce) { .icon-btn[aria-busy="true"] svg.i { animation: none; opacity: .5; } }
 .recv-note { margin: -2px 4px 8px; color: var(--red); font-size: 12.5px; line-height: 1.4; }
 .recv-note:empty { display: none; }
+.recv-line { margin: -2px 4px 8px; color: var(--dim); font-size: 12.5px; line-height: 1.4; }
+.recv-line:empty { display: none; }
 .recv-up { display: block; margin: -4px 4px 8px; color: var(--red); font-size: 12.5px; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .recv-up[hidden] { display: none; }
 /* Turning receiving on: the one sentence that matters is said plainly, above the code */
