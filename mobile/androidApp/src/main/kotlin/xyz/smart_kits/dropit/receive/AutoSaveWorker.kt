@@ -25,18 +25,20 @@ class AutoSaveWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val app = applicationContext.app
         val tried = mutableSetOf<Long>()
         var offline = false
-        while (app.store.autoSave) {
+        while (app.store.autoSave && app.downloader.limitUntil() == null) {      // today's downloads used up: not asked again until they start over
             // Asked again each time round: more may have come in, and a tap may have saved one meanwhile
-            val (letter, file) = autoSaveable(app.letters.all.value, app.store.autoSaveSince, System.currentTimeMillis()).firstOrNull { it.second.seq !in tried } ?: break
+            val (letter, file) = autoSaveable(app.letters.all.value, app.store.autoSaveSince, System.currentTimeMillis())
+                .firstOrNull { (_, f) -> f.seq !in tried && app.store.autoSaveTries(f.seq!!) < MAX_FAILS } ?: break
             tried += file.seq ?: break
             when (val result = app.downloader.save(letter, file)) {
                 // Its notice, when it is still there, opens the file from now on. One that was swiped away does not come back
                 is Downloader.Result.Saved -> if (letter.files.size == 1 && app.arrivals.showing(letter.id)) {
                     app.arrivals.downloadResult(letter.id, applicationContext.getString(R.string.dl_saved, file.name), result.uri, file.mime)
                 }
-                Downloader.Result.Offline -> { offline = true; break }
+                // Each try may count as a download: after a few, the file waits for a tap
+                Downloader.Result.Offline -> { app.store.autoSaveFailed(file.seq!!); offline = true; break }
                 is Downloader.Result.LimitToday, Downloader.Result.Unsupported -> break
-                else -> {}
+                else -> app.store.autoSaveFailed(file.seq!!)
             }
         }
         return if (offline && runAttemptCount < TRIES) Result.retry() else Result.success()
@@ -44,6 +46,7 @@ class AutoSaveWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
     companion object {
         private const val TRIES = 4
+        private const val MAX_FAILS = 3
 
         fun enqueue(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !context.app.store.autoSave) return   // saving needs Android 10

@@ -270,7 +270,7 @@ const T = {
       testEnvOpen: 'Environment: all of yours (names only, values are not shown):',
       guideLine: 'Guide, to have the agent read videos or use your own tools: https://github.com/smart-kits/dropit-client/blob/main/docs/ai-videos.md',
       audioNote: 'The agent may not be able to read audio or video files, or to hear what is said in a linked video (it depends on the agent you chose). We suggest a transcription tool of your own to handle them.',
-      permAuto: 'decided by what arrives: a text gets no tool, or only the sites of the links in it; a link can open its one site, a file can read its own copy',
+      permAuto: 'decided by what arrives: a text gets no tools; a link, or a text with links in it, may open only the public sites they point to (for X, GitHub and Bilibili also their public API); a file may read only its own copy',
       agentLine: (id, label, where) => `${id}  ${label}  ${where}`,
       notFound: 'not found. Install it following its own instructions',
       foundVerified: (path, v, modes) => `${path} · checked on ${v}: ${modes}`,
@@ -643,7 +643,7 @@ Source code: https://github.com/smart-kits/dropit-client
       testEnvOpen: '环境变量：你的全部（只显示名字，不显示值）：',
       guideLine: '指南，想让 agent 读视频、用你自己的工具：https://github.com/smart-kits/dropit-client/blob/main/docs/ai-videos.zh-CN.md',
       audioNote: 'agent 可能无法读取音频和视频文件，也可能听不到链接里的视频说了什么（取决于你选的 agent）。建议自己装转写工具来处理。',
-      permAuto: '按收到的内容决定：文字没有工具（带链接时只能打开那些链接指向的网站），链接只能打开它指向的那一个网站，文件只能读它自己的副本',
+      permAuto: '按收到的内容决定：文字没有工具；收到链接，或文字里带链接时，只能打开它们指向的公开网站（X、GitHub、B 站还会用对应的公开接口）；文件只能读自己的副本',
       agentLine: (id, label, where) => `${id}  ${label}  ${where}`,
       notFound: '没找到。请按该 agent 自己的安装说明安装',
       foundVerified: (path, v, modes) => `${path} · 已在 ${v} 上验证：${modes}`,
@@ -1651,6 +1651,8 @@ async function retryFiles(dir, state) {
     }
   } catch (err) {
     console.error(t.pullFailed(err.message));
+    // The folder can't be written, say: what was due must not be due again at once, or the same file is downloaded every second
+    for (const w of state.failed.values()) w.next = Math.max(w.next, Date.now() + FILE_WAIT_MS);
   } finally {
     state.syncing = false;
     handOn(state, dir, batch);
@@ -2629,7 +2631,7 @@ function narrowBatch(handler, item) {
 }
 
 /**
- * What an item needs from an agent, decided here and not by the rule: a text gets no tool (or the sites of the links in it), a link gets the one site it
+ * What an item needs from an agent, decided here and not by the rule: a text gets no tool (or the public sites of the links in it), a link gets the one site it
  * points to, a file gets only its own copy. A rule can still name a mode of its own ('think' | 'files' | 'web' | 'open');
  * 'open' is never picked here: it hands the agent everything the person's own setup allows, so only the person asks for it.
  */
@@ -2671,18 +2673,33 @@ function safeFileName(name, max = 80) {
   return (s || 'file').slice(0, max).trim();
 }
 
-/** The host of a link, only when it is a plain http(s) link without a login in it; else null */
+/**
+ * A site on the public internet, by its name. What arrives can be written by someone else, so a link in it must never send the agent to
+ * this machine, the home router or a company's inner network: no addresses (the URL parser turns every way of writing an IPv4 one into
+ * digits and dots), no names without a dot, no names that only mean something inside a network, and none of the services whose names
+ * resolve to whatever address is written in them. A public name can still be pointed at an inner address by whoever owns it; that is not checked.
+ */
+const INNER_TLD = new Set(['local', 'localhost', 'localdomain', 'internal', 'intranet', 'lan', 'home', 'corp', 'private', 'arpa', 'test', 'invalid']);
+const ADDRESS_NAMES = /(^|\.)(nip\.io|sslip\.io|xip\.io|localtest\.me|lvh\.me|vcap\.me|traefik\.me)$/;
+function publicHost(host) {
+  const h = String(host).toLowerCase().replace(/\.$/, '');
+  if (h.length > 253 || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h)) return null;
+  const top = h.slice(h.lastIndexOf('.') + 1);
+  return /[a-z]/.test(top) && !INNER_TLD.has(top) && !ADDRESS_NAMES.test(h) ? h : null;
+}
+
+/** The host of a link, only when it is a plain http(s) link to a public site without a login in it; else null */
 function linkHost(text) {
   try {
     const u = new URL(String(text).trim());
     if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
     if (u.username || u.password || !u.hostname) return null;
-    return u.hostname.toLowerCase();
+    return publicHost(u.hostname);
   } catch { return null; }
 }
 
 /** The hosts of the plain http(s) links inside a text (a note with links in it), at most `max`, each once */
-function linkHostsIn(text, max = 5) {
+function linkHostsIn(text, max = 3) {
   const out = [];
   for (const m of String(text ?? '').matchAll(/https?:\/\/[^\s<>"'`）」』，。、]+/gi)) {
     const h = linkHost(m[0]);

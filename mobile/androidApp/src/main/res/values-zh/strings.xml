@@ -167,7 +167,7 @@
     <string name="set_version">版本</string>
     <string name="set_feedback">反馈问题或建议</string>
     <string name="set_auto_save">连接 Wi-Fi 时自动下载文件</string>
-    <string name="set_auto_save_sub">单个文件不超过 20 MB；使用流量时仍需手动下载</string>
+    <string name="set_auto_save_sub">单个不超过 20 MB，存到相册或「下载」，计入每天的下载次数；使用流量时仍需手动下载</string>
     <string name="set_source">开源代码</string>
     <string name="sign_out_confirm">退出</string>
 

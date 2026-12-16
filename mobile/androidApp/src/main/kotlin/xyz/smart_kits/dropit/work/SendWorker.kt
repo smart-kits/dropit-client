@@ -122,7 +122,7 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                         val held = job.files[item.index]
                         val f = File(held.path)
                         app.client.send(
-                            Requests.ingestFile(held.name, held.mime, item.group, item.from, job.to, once = "${job.id}-$k"),
+                            Requests.ingestFile(held.name, held.mime, item.group, item.from, job.to, once = "${job.id}-${item.index}"),
                             FileBody(f.length()) { f.inputStream().toByteReadChannel() },
                         )
                     }

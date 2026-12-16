@@ -119,6 +119,14 @@ class Store(context: Context) : ClientStore {
         get() = prefs.getBoolean("auto_save", true)
         set(v) = prefs.edit().putBoolean("auto_save", v).putLong("auto_save_since", System.currentTimeMillis()).apply()
 
+    /** How often each file could not be saved by itself (`number:times`), the latest 100 */
+    private fun autoFails(): List<String> = prefs.getString("auto_save_fails", null).orEmpty().split(',').filter { it.isNotEmpty() }
+    fun autoSaveTries(seq: Long): Int = autoFails().firstOrNull { it.startsWith("$seq:") }?.substringAfter(':')?.toIntOrNull() ?: 0
+    fun autoSaveFailed(seq: Long) {
+        val n = autoSaveTries(seq) + 1
+        prefs.edit().putString("auto_save_fails", (autoFails().filterNot { it.startsWith("$seq:") } + "$seq:$n").takeLast(100).joinToString(",")).apply()
+    }
+
     /** Only what was sent after this is saved by itself: getting this version, or turning it on, does not fetch everything already in the list */
     val autoSaveSince: Long
         get() = prefs.getLong("auto_save_since", 0).takeIf { it > 0 } ?: System.currentTimeMillis().also { prefs.edit().putLong("auto_save_since", it).apply() }
@@ -216,7 +224,7 @@ class Store(context: Context) : ClientStore {
 
     fun signedIn(token: String, deviceId: String) {
         forgetMomentState()
-        prefs.edit().putString(TOKEN, Vault.seal(token)).putString(DEVICE_ID, deviceId).remove(PREVIOUS).remove(LOST).remove(ME).remove(CURSOR).remove(PUSH_TOKEN).remove(RECEIVE_STATE).remove(DOWNLOAD_LIMIT_UNTIL).remove(DEFAULT_TO).remove(PEERS).remove(TARGETS_NOTE).apply()
+        prefs.edit().putString(TOKEN, Vault.seal(token)).putString(DEVICE_ID, deviceId).remove(PREVIOUS).remove(LOST).remove(ME).remove(CURSOR).remove("auto_save_fails").remove(PUSH_TOKEN).remove(RECEIVE_STATE).remove(DOWNLOAD_LIMIT_UNTIL).remove(DEFAULT_TO).remove(PEERS).remove(TARGETS_NOTE).apply()
     }
 
     /**
@@ -226,7 +234,7 @@ class Store(context: Context) : ClientStore {
     fun forget(lostKey: String? = null) {
         val old = tokenNow()
         forgetMomentState()
-        prefs.edit().remove(TOKEN).remove(DEVICE_ID).remove(ME).remove(CURSOR).remove(PUSH_TOKEN).remove(RECEIVE_STATE).remove(DOWNLOAD_LIMIT_UNTIL).remove(DEFAULT_TO).remove(PEERS).remove(TARGETS_NOTE).apply()
+        prefs.edit().remove(TOKEN).remove(DEVICE_ID).remove(ME).remove(CURSOR).remove("auto_save_fails").remove(PUSH_TOKEN).remove(RECEIVE_STATE).remove(DOWNLOAD_LIMIT_UNTIL).remove(DEFAULT_TO).remove(PEERS).remove(TARGETS_NOTE).apply()
         // Taken off by another device (or the service no longer knows this phone): said on the join page that follows
         if (lostKey != null) prefs.edit().putString(LOST, lostKey).apply()
         if (old != null) previousToken = old

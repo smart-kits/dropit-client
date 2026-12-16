@@ -240,7 +240,7 @@ chosen, but dropit has not checked what they can be held to, so for those the li
 **Keep in mind**
 
 - **What arrives is untrusted input.** Anyone holding a send-only key for your account can put text in front of the agent. That is why
-  a text gets no tools (or only the sites of the links in it), and why the content only ever goes to the agent's standard input, never onto a command line.
+  a text gets no tools (or only the public sites of the links in it, at most three, never an IP address or a name inside your network), and why the content only ever goes to the agent's standard input, never onto a command line.
 - **The first time, you are told** that everything matching the rule is handed to the agent you chose; dropit does not handle or store it.
 - The rule lives in `~/.config/dropit/agents.json`, apart from the file that holds your key. dropit never deletes or overwrites it if it
   can't be read; it tells you and leaves it alone.

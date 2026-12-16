@@ -182,7 +182,7 @@
     <string name="set_version">Version</string>
     <string name="set_feedback">Report a problem or idea</string>
     <string name="set_auto_save">Save files automatically on Wi-Fi</string>
-    <string name="set_auto_save_sub">Up to 20 MB each. On mobile data, tap to save.</string>
+    <string name="set_auto_save_sub">Up to 20 MB each, to Pictures or Downloads. Counts as one of the day\'s downloads. On mobile data, tap to save.</string>
     <string name="set_source">Source code</string>
     <string name="sign_out_confirm">Sign out</string>
 

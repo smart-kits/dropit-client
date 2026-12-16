@@ -58,6 +58,7 @@ class Downloader(private val context: Context, private val client: DropitClient,
 
     private suspend fun fetch(letter: Letter, file: LetterFile, seq: Long, onProgress: suspend (Int) -> Unit): Result = withContext(Dispatchers.IO) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@withContext Result.Unsupported
+        val account = context.app.store.deviceId
         val address = try {
             freshAddress(client.send(Requests.itemAgain(seq)), seq)
         } catch (e: OfflineError) {
@@ -65,6 +66,7 @@ class Downloader(private val context: Context, private val client: DropitClient,
         } catch (e: ApiError) {
             return@withContext Result.Failed
         }
+        if (context.app.store.deviceId != account) return@withContext Result.Failed      // another account now: its item of that number is not this file
         if (address == null) {
             letters.update(letter.id, seq) { it.copy(expires = 0) }   // from now on the list says so without asking
             return@withContext Result.Expired
@@ -124,6 +126,9 @@ class Downloader(private val context: Context, private val client: DropitClient,
         } catch (e: java.io.IOException) {
             runCatching { resolver.delete(target, null, null) }
             if (storageFailed) Result.Failed else Result.Offline
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            runCatching { resolver.delete(target, null, null) }
+            throw e
         } catch (e: Throwable) {
             runCatching { resolver.delete(target, null, null) }
             Result.Failed

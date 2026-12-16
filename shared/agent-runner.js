@@ -96,7 +96,7 @@ function narrowBatch(handler, item) {
 }
 
 /**
- * What an item needs from an agent, decided here and not by the rule: a text gets no tool (or the sites of the links in it), a link gets the one site it
+ * What an item needs from an agent, decided here and not by the rule: a text gets no tool (or the public sites of the links in it), a link gets the one site it
  * points to, a file gets only its own copy. A rule can still name a mode of its own ('think' | 'files' | 'web' | 'open');
  * 'open' is never picked here: it hands the agent everything the person's own setup allows, so only the person asks for it.
  */
@@ -138,18 +138,33 @@ function safeFileName(name, max = 80) {
   return (s || 'file').slice(0, max).trim();
 }
 
-/** The host of a link, only when it is a plain http(s) link without a login in it; else null */
+/**
+ * A site on the public internet, by its name. What arrives can be written by someone else, so a link in it must never send the agent to
+ * this machine, the home router or a company's inner network: no addresses (the URL parser turns every way of writing an IPv4 one into
+ * digits and dots), no names without a dot, no names that only mean something inside a network, and none of the services whose names
+ * resolve to whatever address is written in them. A public name can still be pointed at an inner address by whoever owns it; that is not checked.
+ */
+const INNER_TLD = new Set(['local', 'localhost', 'localdomain', 'internal', 'intranet', 'lan', 'home', 'corp', 'private', 'arpa', 'test', 'invalid']);
+const ADDRESS_NAMES = /(^|\.)(nip\.io|sslip\.io|xip\.io|localtest\.me|lvh\.me|vcap\.me|traefik\.me)$/;
+function publicHost(host) {
+  const h = String(host).toLowerCase().replace(/\.$/, '');
+  if (h.length > 253 || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h)) return null;
+  const top = h.slice(h.lastIndexOf('.') + 1);
+  return /[a-z]/.test(top) && !INNER_TLD.has(top) && !ADDRESS_NAMES.test(h) ? h : null;
+}
+
+/** The host of a link, only when it is a plain http(s) link to a public site without a login in it; else null */
 function linkHost(text) {
   try {
     const u = new URL(String(text).trim());
     if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
     if (u.username || u.password || !u.hostname) return null;
-    return u.hostname.toLowerCase();
+    return publicHost(u.hostname);
   } catch { return null; }
 }
 
 /** The hosts of the plain http(s) links inside a text (a note with links in it), at most `max`, each once */
-function linkHostsIn(text, max = 5) {
+function linkHostsIn(text, max = 3) {
   const out = [];
   for (const m of String(text ?? '').matchAll(/https?:\/\/[^\s<>"'`）」』，。、]+/gi)) {
     const h = linkHost(m[0]);
@@ -422,5 +437,5 @@ async function runHandler(deps, handler, item, files = [], binPath = null) {
 
 module.exports = {
   MODEL_NAME, RUNNER_VERSION, RUN_DEFAULTS, RUN_KINDS, RUN_AGENTS, PROMPT_PARTS, PROMPT_ORDER,
-  suggestArgv, modeFor, narrowBatch, composePrompt, kindsFor, resultDocument, agentEnv, safeFileName, linkHost, linkHostsIn, webDomainsFor, planRun, composeInput, sanitizeAnswer, detectAgents, runHandler,
+  suggestArgv, modeFor, narrowBatch, composePrompt, kindsFor, resultDocument, agentEnv, safeFileName, publicHost, linkHost, linkHostsIn, webDomainsFor, planRun, composeInput, sanitizeAnswer, detectAgents, runHandler,
 };
