@@ -34,6 +34,9 @@ class LetterOps(private val ctx: Context, private val scope: CoroutineScope) {
     var saving by mutableStateOf(setOf<Long>())
         private set
 
+    /** How much of each file being saved is here, in percent; nothing for one that has not started or whose size is not known */
+    val progress = mutableStateMapOf<Long, Int>()
+
     /** The last try at each file that did not work; cleared when it is tried again */
     val failures = mutableStateMapOf<Long, SaveFailure>()
 
@@ -94,7 +97,9 @@ class LetterOps(private val ctx: Context, private val scope: CoroutineScope) {
         if (file.state(System.currentTimeMillis()) == FileState.EXPIRED) { note(letter.id, R.string.st_expired); return null }
         saving = saving + seq
         failures.remove(seq); notes.remove(letter.id)
-        val result = try { ctx.app.downloader.save(letter, file) } finally { saving = saving - seq }
+        val result = try {
+            ctx.app.downloader.save(letter, file) { percent -> withContext(Dispatchers.Main) { progress[seq] = percent } }
+        } finally { saving = saving - seq; progress.remove(seq) }
         return when (result) {
             is Downloader.Result.Saved -> find(letter.id, seq)
             Downloader.Result.Expired -> { note(letter.id, R.string.st_expired); null }
@@ -102,6 +107,27 @@ class LetterOps(private val ctx: Context, private val scope: CoroutineScope) {
             Downloader.Result.Offline -> fail(seq, SaveFailure.OFFLINE)
             Downloader.Result.Unsupported -> fail(seq, SaveFailure.UNSUPPORTED)
             Downloader.Result.Failed -> fail(seq, SaveFailure.FAILED)
+        }
+    }
+
+    /** Every file of these letters that can still be saved, one after another; stops where today's downloads are used up */
+    fun saveAll(letters: List<Letter>) {
+        val now = System.currentTimeMillis()
+        val todo = letters.filter { !it.mine }.flatMap { l ->
+            l.files.filter { it.state(now) == FileState.AVAILABLE && it.seq != null && it.seq !in saving }.map { l to it.seq!! }
+        }
+        val left = todo.map { it.second }.toMutableSet()
+        saving = saving + left
+        scope.launch {
+            try {
+                for ((l, s) in todo) {
+                    ensureSaved(l, s)
+                    left -= s
+                    if (failures[s] == SaveFailure.LIMIT) break
+                }
+            } finally {
+                saving = saving - left
+            }
         }
     }
 

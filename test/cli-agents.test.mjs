@@ -123,7 +123,7 @@ const sumRule = () => ({ ...C.newRule('claude', null, ['sum'], false), id: 'summ
   const err = await rejects(C.handlersCmd(['add'], a.io));
   ok('"n" at the confirmation: nothing is created', err === en.ag.consentNeeded && !fs.existsSync(FILE), String(err));
   const shown_ = a.text();
-  ok('it shows the whole command that will run', shown_.includes("/fake/bin/claude -p --safe-mode --tools '' --strict-mcp-config --no-session-persistence"), shown_);
+  ok('it shows the whole command that will run', shown_.includes('/fake/bin/claude -p --safe-mode --permission-mode dontAsk --tools WebFetch --allowedTools') && shown_.includes('WebFetch(domain:example.com)'), shown_);
   ok('…the permission, decided per item', shown_.includes(en.ag.permAuto));
   ok('…and that everything matching goes to the chosen agent, and dropit does not handle or store it',
     shown_.includes('Everything that arrives here and matches a rule will be handed to the agent you chose (Claude Code). dropit does not handle or store it.'), shown_);

@@ -203,6 +203,8 @@ fun SettingsScreen(resumed: Int, go: (Screen) -> Unit, onBack: () -> Unit) {
             Panel {
                 VersionRow()
                 PanelDivider()
+                PanelRow(stringResource(R.string.set_feedback), icon = Icons.Info, onClick = { ctx.openLink(feedbackUrl()) }) { Go() }
+                PanelDivider()
                 PanelRow(stringResource(R.string.privacy), icon = Icons.Lock, onClick = { ctx.openLink(PRIVACY_URL) }) { Go() }
                 PanelDivider()
                 PanelRow(stringResource(R.string.set_source), icon = Icons.Code, sub = "smart-kits/dropit-client", onClick = { ctx.openLink(SOURCE_URL) }) {
@@ -212,6 +214,9 @@ fun SettingsScreen(resumed: Int, go: (Screen) -> Unit, onBack: () -> Unit) {
         }
     }
 }
+
+/** The feedback page: it is told the app and its version, nothing about the account */
+private fun feedbackUrl() = "https://dropit.smart-kits.xyz/feedback?client=android&v=${xyz.smart_kits.dropit.BuildConfig.VERSION_NAME}&lang=${if (java.util.Locale.getDefault().language == "zh") "zh" else "en"}"
 
 // ───────────────────────────── receive ─────────────────────────────
 
@@ -319,6 +324,16 @@ private fun androidx.compose.foundation.layout.ColumnScope.ReceiveRows(resumed: 
         Toggle(autoClip, { autoClip = it; ctx.app.store.autoClip = it }, name = stringResource(R.string.set_auto_clip))
     }
     PanelDivider()
+    if (android.os.Build.VERSION.SDK_INT >= 29) {     // saving needs Android 10
+        var autoSave by remember { mutableStateOf(ctx.app.store.autoSave) }
+        PanelRow(stringResource(R.string.set_auto_save), icon = Icons.Down, sub = stringResource(R.string.set_auto_save_sub)) {
+            Toggle(autoSave, {
+                autoSave = it; ctx.app.store.autoSave = it
+                if (!it) xyz.smart_kits.dropit.receive.AutoSaveWorker.cancel(ctx)
+            }, name = stringResource(R.string.set_auto_save))
+        }
+        PanelDivider()
+    }
     TileSettingRow(TileKind.RECEIVE_LATEST, resumed)
     PanelDivider()
     PanelRow(stringResource(R.string.set_repull), icon = Icons.Retry, sub = stringResource(R.string.set_repull_sub, pluralStringResource(R.plurals.repull_latest, REPULL_DEFAULT_COUNT, REPULL_DEFAULT_COUNT), pluralStringResource(R.plurals.repull_last_days, REPULL_DEFAULT_DAYS, REPULL_DEFAULT_DAYS)), onClick = { go(Screen.Repull) }) {

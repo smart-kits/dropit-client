@@ -7,6 +7,8 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import xyz.smart_kits.dropit.LetterBox
 import xyz.smart_kits.dropit.app
@@ -26,7 +28,7 @@ import java.net.URL
  *
  * The address a file arrived with works for five minutes, so a tap first asks the service for the item again (one read, nothing
  * written): the service leaves out what has expired, and that is how an expired file is told from one that can be saved.
- * Each save counts against the account's downloads for the day; nothing is downloaded by itself.
+ * Each save counts against the account's downloads for the day. On Wi-Fi small files are saved by themselves ([AutoSaveWorker]), through here too.
  * A file already on the phone is never fetched again: [LetterFile.saved] holds where it is.
  */
 class Downloader(private val context: Context, private val client: DropitClient, private val letters: LetterBox) {
@@ -42,9 +44,21 @@ class Downloader(private val context: Context, private val client: DropitClient,
         data object Failed : Result
     }
 
-    suspend fun save(letter: Letter, file: LetterFile): Result = withContext(Dispatchers.IO) {
-        val seq = file.seq ?: return@withContext Result.Failed
+    /** [onProgress]: how much of the file is here, in percent, each time it changes; not called when the size is not known */
+    suspend fun save(letter: Letter, file: LetterFile, onProgress: suspend (Int) -> Unit = {}): Result {
+        val seq = file.seq ?: return Result.Failed
+        // A tap and the save by itself can want the same file: the second waits, and finds it saved
+        return gates.getOrPut(seq) { Mutex() }.withLock {
+            letters.all.value.firstOrNull { it.id == letter.id }?.files?.firstOrNull { it.seq == seq }?.saved?.let { return@withLock Result.Saved(it) }
+            fetch(letter, file, seq, onProgress)
+        }
+    }
+
+    private val gates = java.util.concurrent.ConcurrentHashMap<Long, Mutex>()
+
+    private suspend fun fetch(letter: Letter, file: LetterFile, seq: Long, onProgress: suspend (Int) -> Unit): Result = withContext(Dispatchers.IO) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@withContext Result.Unsupported
+        val account = context.app.store.deviceId
         val address = try {
             freshAddress(client.send(Requests.itemAgain(seq)), seq)
         } catch (e: OfflineError) {
@@ -52,6 +66,7 @@ class Downloader(private val context: Context, private val client: DropitClient,
         } catch (e: ApiError) {
             return@withContext Result.Failed
         }
+        if (context.app.store.deviceId != account) return@withContext Result.Failed      // another account now: its item of that number is not this file
         if (address == null) {
             letters.update(letter.id, seq) { it.copy(expires = 0) }   // from now on the list says so without asking
             return@withContext Result.Expired
@@ -81,6 +96,9 @@ class Downloader(private val context: Context, private val client: DropitClient,
             when (connection.responseCode) {
                 200 -> {
                     val out = resolver.openOutputStream(target) ?: throw IllegalStateException("no output")
+                    val total = connection.contentLengthLong.takeIf { it > 0 } ?: file.size
+                    var got = 0L
+                    var shown = -1
                     connection.inputStream.use { input ->
                         out.use { sink ->
                             val buffer = ByteArray(64 * 1024)
@@ -88,6 +106,9 @@ class Downloader(private val context: Context, private val client: DropitClient,
                                 val n = input.read(buffer)
                                 if (n < 0) break
                                 try { sink.write(buffer, 0, n) } catch (e: java.io.IOException) { storageFailed = true; throw e }
+                                got += n
+                                val percent = if (total > 0) (got * 100 / total).toInt().coerceIn(0, 99) else -1   // 100 is said by "saved"
+                                if (percent > shown) { shown = percent; onProgress(percent) }
                             }
                         }
                     }
@@ -105,6 +126,9 @@ class Downloader(private val context: Context, private val client: DropitClient,
         } catch (e: java.io.IOException) {
             runCatching { resolver.delete(target, null, null) }
             if (storageFailed) Result.Failed else Result.Offline
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            runCatching { resolver.delete(target, null, null) }
+            throw e
         } catch (e: Throwable) {
             runCatching { resolver.delete(target, null, null) }
             Result.Failed

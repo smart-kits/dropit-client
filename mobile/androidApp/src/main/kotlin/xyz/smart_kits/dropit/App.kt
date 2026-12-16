@@ -98,6 +98,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         store = Store(this)
+        store.autoSaveSince      // counted from the first start of a version that saves by itself
         val http = HttpClient(OkHttp) {
             // A connection is the expensive part on a bad phone network (measured here: ~0.9 s round trip, a third of packets lost, so
             // opening one takes 5–8 s): it is kept and used again. A small heartbeat keeps it alive and notices a dead one in seconds

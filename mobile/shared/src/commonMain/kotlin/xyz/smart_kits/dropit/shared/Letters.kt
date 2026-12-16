@@ -37,6 +37,10 @@ fun LetterFile.state(nowMs: Long): FileState = when {
     else -> FileState.AVAILABLE
 }
 
+/** The received files that are still to be saved: on the service, not yet on the phone, not being saved now */
+fun filesWaiting(letters: List<Letter>, nowMs: Long, saving: Set<Long>): Int =
+    letters.filter { !it.mine }.sumOf { l -> l.files.count { it.seq != null && it.seq !in saving && it.state(nowMs) == FileState.AVAILABLE } }
+
 @Serializable
 data class Letter(
     /** The batch id, or `s<seq>` for a single item */
@@ -122,3 +126,11 @@ fun keepRecent(letters: List<Letter>, nowMs: Long, days: Int = LETTER_DAYS): Lis
 
 /** A link without its scheme and trailing slash, as a person would say it */
 fun shortUrl(url: String): String = url.substringAfter("://").removePrefix("www.").trimEnd('/')
+
+/** The biggest file that is saved by itself on Wi-Fi; a bigger one waits for a tap */
+const val AUTO_SAVE_MAX = 20L shl 20
+
+/** Files to save by themselves, oldest first: from another device, sent after [since], still there to fetch, not too big */
+fun autoSaveable(letters: List<Letter>, since: Long, now: Long): List<Pair<Letter, LetterFile>> =
+    letters.filter { !it.mine && it.at >= since }.sortedBy { it.at }
+        .flatMap { l -> l.files.filter { it.seq != null && it.size <= AUTO_SAVE_MAX && it.state(now) == FileState.AVAILABLE }.map { l to it } }

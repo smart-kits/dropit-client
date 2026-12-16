@@ -40,8 +40,9 @@ const RUN_AGENTS = {
       files: () => ['-p', '--safe-mode', '--permission-mode', 'dontAsk', '--tools', 'Read', '--allowedTools', 'Read(./**)',
         '--strict-mcp-config', '--no-session-persistence'],
       // One site: the one the link points to, or the one the person named. A link that redirects elsewhere is not checked
+      // A list of sites when a link is read through another (a post on x.com through api.fxtwitter.com) or a text holds several links
       web: (domain) => ['-p', '--safe-mode', '--permission-mode', 'dontAsk', '--tools', 'WebFetch',
-        '--allowedTools', `WebFetch(domain:${domain})`, '--strict-mcp-config', '--no-session-persistence'],
+        '--allowedTools', [].concat(domain).map((d) => `WebFetch(domain:${d})`).join(','), '--strict-mcp-config', '--no-session-persistence'],
       // Nothing added and nothing taken away: the person's own Claude Code settings decide what it may use (their skills, MCP
       // servers, hooks, instructions, allow and deny rules), and it starts with their whole environment. Only ever chosen by the person
       open: () => ['-p', '--no-session-persistence'],
@@ -95,17 +96,19 @@ function narrowBatch(handler, item) {
 }
 
 /**
- * What an item needs from an agent, decided here and not by the rule: a text gets no tool, a link gets the one site it
+ * What an item needs from an agent, decided here and not by the rule: a text gets no tool (or the public sites of the links in it), a link gets the one site it
  * points to, a file gets only its own copy. A rule can still name a mode of its own ('think' | 'files' | 'web' | 'open');
  * 'open' is never picked here: it hands the agent everything the person's own setup allows, so only the person asks for it.
  */
 function modeFor(handler, item) {
   const m = handler && handler.mode;
   if (m === 'think' || m === 'files' || m === 'web' || m === 'open') return m;
-  // Items sent together: files in it → only its own copies to read; none → no tools. A link in it is text: no page is opened
-  if (item.kind === 'batch') return partsOf(item).some(isFilePart) ? 'files' : 'think';
+  // Items sent together: files in it → only its own copies to read; words only → the sites their links point to, or no tools
+  if (item.kind === 'batch') return partsOf(item).some(isFilePart) ? 'files' : linkHostsIn(item.text).length ? 'web' : 'think';
   const kind = RUN_KINDS.includes(item.kind) ? item.kind : 'file';
-  return kind === 'url' ? 'web' : kind === 'text' ? 'think' : 'files';
+  // A note with a link in it ("for 13xue later: https://x.com/…") is about the page: without opening it there is nothing to say
+  if (kind === 'text') return linkHostsIn(item.text).length ? 'web' : 'think';
+  return kind === 'url' ? 'web' : 'files';
 }
 
 /** The environment an agent is started with: where it lives, and who is asking (its login lives in the keychain) */
@@ -135,15 +138,50 @@ function safeFileName(name, max = 80) {
   return (s || 'file').slice(0, max).trim();
 }
 
-/** The host of a link, only when it is a plain http(s) link without a login in it; else null */
+/**
+ * A site on the public internet, by its name. What arrives can be written by someone else, so a link in it must never send the agent to
+ * this machine, the home router or a company's inner network: no addresses (the URL parser turns every way of writing an IPv4 one into
+ * digits and dots), no names without a dot, no names that only mean something inside a network, and none of the services whose names
+ * resolve to whatever address is written in them. A public name can still be pointed at an inner address by whoever owns it; that is not checked.
+ */
+const INNER_TLD = new Set(['local', 'localhost', 'localdomain', 'internal', 'intranet', 'lan', 'home', 'corp', 'private', 'arpa', 'test', 'invalid']);
+const ADDRESS_NAMES = /(^|\.)(nip\.io|sslip\.io|xip\.io|localtest\.me|lvh\.me|vcap\.me|traefik\.me)$/;
+function publicHost(host) {
+  const h = String(host).toLowerCase().replace(/\.$/, '');
+  if (h.length > 253 || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h)) return null;
+  const top = h.slice(h.lastIndexOf('.') + 1);
+  return /[a-z]/.test(top) && !INNER_TLD.has(top) && !ADDRESS_NAMES.test(h) ? h : null;
+}
+
+/** The host of a link, only when it is a plain http(s) link to a public site without a login in it; else null */
 function linkHost(text) {
   try {
     const u = new URL(String(text).trim());
     if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
     if (u.username || u.password || !u.hostname) return null;
-    return u.hostname.toLowerCase();
+    return publicHost(u.hostname);
   } catch { return null; }
 }
+
+/** The hosts of the plain http(s) links inside a text (a note with links in it), at most `max`, each once */
+function linkHostsIn(text, max = 3) {
+  const out = [];
+  for (const m of String(text ?? '').matchAll(/https?:\/\/[^\s<>"'`）」』，。、]+/gi)) {
+    const h = linkHost(m[0]);
+    if (h && !out.includes(h)) out.push(h);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/** Sites a link's page is read through instead of (or as well as) its own: what the link line of the prompt tells it to use */
+const READ_VIA = {
+  'x.com': ['api.fxtwitter.com'], 'twitter.com': ['api.fxtwitter.com'], 'mobile.twitter.com': ['api.fxtwitter.com'],
+  'github.com': ['api.github.com', 'raw.githubusercontent.com'],
+  'www.bilibili.com': ['api.bilibili.com'], 'b23.tv': ['api.bilibili.com'],
+};
+/** The sites an agent in web mode may fetch from, for these link hosts */
+const webDomainsFor = (hosts) => [...new Set(hosts.flatMap((h) => [h, ...(READ_VIA[h] || [])]))];
 
 /** A model name is one word of letters, digits and . _ : - [ ] — never something that could read as another option or carry a space */
 const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:\[\]-]{0,79}$/;
@@ -179,9 +217,10 @@ function planRun(handler, item) {
   const build = agent.modes[mode];
   if (!build) return { run: false, why: 'skipped:unsupported-mode' };
   if (mode === 'web') {
-    const domain = handler.webDomain || (kind === 'url' ? linkHost(text) : null);
-    if (!domain || !/^[a-z0-9.-]+$/i.test(domain)) return { run: false, why: 'skipped:no-domain' };
-    return { run: true, argv: [...build(domain), ...modelArgs(agent, handler)], bin: agent.bin, agent: handler.agent, mode, domain };
+    const hosts = handler.webDomain ? [handler.webDomain] : kind === 'url' ? [linkHost(text)].filter(Boolean) : linkHostsIn(text);
+    const domains = webDomainsFor(hosts);
+    if (!domains.length || !domains.every((d) => /^[a-z0-9.-]+$/i.test(d))) return { run: false, why: 'skipped:no-domain' };
+    return { run: true, argv: [...build(domains), ...modelArgs(agent, handler)], bin: agent.bin, agent: handler.agent, mode, domain: domains[0], domains };
   }
   const hasFiles = batch ? partsOf(item).some(isFilePart) : kind !== 'text' && kind !== 'url';
   const needsFiles = mode === 'files' || (mode === 'open' && hasFiles);
@@ -273,13 +312,13 @@ function sanitizeAnswer(text, max = RUN_DEFAULTS.maxAnswerChars) {
 const PROMPT_PARTS = {
   ocr: { kinds: ['image', 'file'], en: '- Image or PDF: first copy out the text in it exactly, then say in one sentence what it is; for a receipt, ticket, business card or ID, list the key facts (who, amount, date, contact); list anything to do and any time mentioned. For a long PDF give only the title, the main points and the key facts, not all of it.', zh: '- 图片或 PDF：先把里面的文字原样抄出来，再用一句话说明这是什么；是收据、票据、名片、证件这类，列出关键信息（商家或姓名、金额、日期、联系方式）；里面有要做的事或提到的时间，另列出来。很长的 PDF 只写标题、要点和关键信息，不整篇转录。' },
   audio: { kinds: ['video', 'file'], en: '- Audio or video: transcribe it, keeping the words as spoken and dropping only obvious filler, with "[inaudible]" where you cannot hear; then give up to 3 points, and list anything to do with the time mentioned; for a video without speech, describe it in one sentence.', zh: '- 音频或视频：转写成文字，保持原话，只去掉明显的口头赘词，听不清的写「[听不清]」；然后用 3 点以内概括，并列出需要去做的事和提到的时间；没有人声的视频，用一句话说画面。' },
-  link: { kinds: ['url'], en: '- Link: open the page and read it; say in one sentence what it is about, then give 3 to 5 key points and its conclusion or what is worth noting; list anything it asks you to do. For a post on x.com or twitter.com, if you can reach it, read api.fxtwitter.com/<user>/status/<id> instead (JSON, no login); for bilibili, api.bilibili.com/x/web-interface/view?bvid=<BV id> gives only the title, uploader and length, not what is said. If the page is empty (it needs a login or scripts, as Douyin, WeChat Channels and Xiaohongshu do) or you cannot open it, say so, and give only the title and author the share text itself shows; never guess from the address.', zh: '- 链接：打开页面读正文，用一句话说它讲什么，再列 3 到 5 个要点，写出它的结论或值得注意之处；页面里有需要去做的事也列出。x.com 或 twitter.com 的推文，如果能联网，改读 api.fxtwitter.com/<用户名>/status/<编号>（返回 JSON，不用登录）；bilibili 的 api.bilibili.com/x/web-interface/view?bvid=<BV 号> 只能得到标题、作者和时长，读不到视频里说了什么。页面是空的（要登录或靠脚本渲染，比如抖音、视频号、小红书）或打不开时，直说读不到，只转述分享文字里本身有的标题和作者，不要根据网址猜。' },
+  link: { kinds: ['url'], en: '- Link: open the page and read it; say in one sentence what it is about, then give 3 to 5 key points and its conclusion or what is worth noting; list anything it asks you to do. For a post on x.com or twitter.com, if you can reach it, read api.fxtwitter.com/<user>/status/<id> instead (JSON, no login); for bilibili, api.bilibili.com/x/web-interface/view?bvid=<BV id> gives only the title, uploader and length, not what is said. If the page is empty (it needs a login or scripts, as Douyin, WeChat Channels and Xiaohongshu do) or you cannot open it, say so, and give only the title and author the share text itself shows; never guess from the address. A link inside a text is read the same way: write what the page says, then one sentence on how it bears on what the text says it is for; repeating the text without reading the page is not an answer.', zh: '- 链接：打开页面读正文，用一句话说它讲什么，再列 3 到 5 个要点，写出它的结论或值得注意之处；页面里有需要去做的事也列出。x.com 或 twitter.com 的推文，如果能联网，改读 api.fxtwitter.com/<用户名>/status/<编号>（返回 JSON，不用登录）；bilibili 的 api.bilibili.com/x/web-interface/view?bvid=<BV 号> 只能得到标题、作者和时长，读不到视频里说了什么。页面是空的（要登录或靠脚本渲染，比如抖音、视频号、小红书）或打不开时，直说读不到，只转述分享文字里本身有的标题和作者，不要根据网址猜。文字里带的链接也照这样打开读：先写页面里讲了什么，再用一句话说它和文字里写的用途有什么关系；只复述文字、不读链接不算处理完。' },
   sum: { kinds: ['text'], en: '- Text: say what it is about in one sentence; list what needs doing, one sentence each, with any time mentioned; list dates, amounts and contact details exactly as written; if it is an idea or a question, add one sentence on the most important point; leave out whatever is not there.', zh: '- 文字：用一句话概括；把需要去做的事逐条列出，每条一句话，带上提到的时间；日期、金额、联系方式照原样列出；是想法或问题的，再用一句话点出最关键的一点；里面没有的就不写。' },
 };
 const PROMPT_ORDER = ['ocr', 'audio', 'link', 'sum'];
 const PROMPT_FRAME = {
-  en: { head: 'The item below came from another device: text and links as they are, images, PDFs, audio and video as files. Follow only the line below that matches it; no need to say what type it is:', tail: 'Output only the result, starting straight with the content, with no greeting or closing; use plain paragraphs and short lists, no headings; use only what the item contains, write "not sure" where it is unclear and never make anything up; write in the language of the item.' },
-  zh: { head: '下面这条内容来自另一台设备：文字和链接直接给你，图片、PDF、音频、视频给的是文件。只按下面与它相符的那一行处理，不用说明它是什么类型：', tail: '只输出结果，从内容直接写起，没有开场白和结语；用普通段落和短列表，不用标题；只用内容里有的信息，拿不准的直接写「不确定」，不要编造；用内容本身的语言写。' },
+  en: { head: 'The item below came from another device: text and links as they are, images, PDFs, audio and video as files. Follow the lines below that match it (a text with links in it matches both the text line and the link line); no need to say what type it is:', tail: 'Output only the result, starting straight with the content, with no greeting or closing; use plain paragraphs and short lists, no headings; use only what the item contains, write "not sure" where it is unclear and never make anything up; write in the language of the item.' },
+  zh: { head: '下面这条内容来自另一台设备：文字和链接直接给你，图片、PDF、音频、视频给的是文件。按下面与它相符的行处理（文字里带着链接，文字那一行和链接那一行都要做），不用说明它是什么类型：', tail: '只输出结果，从内容直接写起，没有开场白和结语；用普通段落和短列表，不用标题；只用内容里有的信息，拿不准的直接写「不确定」，不要编造；用内容本身的语言写。' },
 };
 function composePrompt(parts, lang) {
   const l = lang === 'zh' ? 'zh' : 'en';
@@ -398,5 +437,5 @@ async function runHandler(deps, handler, item, files = [], binPath = null) {
 
 module.exports = {
   MODEL_NAME, RUNNER_VERSION, RUN_DEFAULTS, RUN_KINDS, RUN_AGENTS, PROMPT_PARTS, PROMPT_ORDER,
-  suggestArgv, modeFor, narrowBatch, composePrompt, kindsFor, resultDocument, agentEnv, safeFileName, linkHost, planRun, composeInput, sanitizeAnswer, detectAgents, runHandler,
+  suggestArgv, modeFor, narrowBatch, composePrompt, kindsFor, resultDocument, agentEnv, safeFileName, publicHost, linkHost, linkHostsIn, webDomainsFor, planRun, composeInput, sanitizeAnswer, detectAgents, runHandler,
 };

@@ -214,11 +214,23 @@ data class Delivery(val got: Int, val total: Int) {
 fun deliveryOf(letter: Letter, peers: List<Peer>?, selfId: String?): Delivery? {
     if (!letter.mine || letter.failure != null || peers == null) return null
     val last = letter.seqs.maxOrNull() ?: return null
-    val receivers = receiversOf(peers, selfId)
-    val meant = if (letter.toIds.isEmpty()) receivers else receivers.filter { it.id in letter.toIds }
+    val meant = meantFor(letter, peers, selfId)
     if (meant.isEmpty()) return null
     return Delivery(meant.count { (it.cursor ?: 0L) >= last }, meant.size)
 }
+
+private fun meantFor(letter: Letter, peers: List<Peer>, selfId: String?): List<Peer> {
+    val receivers = receiversOf(peers, selfId)
+    return if (letter.toIds.isEmpty()) receivers else receivers.filter { it.id in letter.toIds }
+}
+
+/** The name of the one device a letter was meant for, so its line can say "waiting for Mac"; null when there are several, or none */
+fun soleReceiver(letter: Letter, peers: List<Peer>?, selfId: String?): String? = meantFor(letter, peers.orEmpty(), selfId).singleOrNull()?.name
+
+/** After a send, how long to wait before each look at who has it: a device that is on has it within seconds; one that is off, not for now */
+val DELIVERY_LOOKS_MS = listOf(3_000L, 10_000L, 30_000L)
+/** A letter sent longer ago than this is not looked after any more */
+const val DELIVERY_WATCH_MS = 120_000L
 
 /** Where a device stands for a letter that is being sent again */
 enum class RowState {
