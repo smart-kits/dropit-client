@@ -96,7 +96,7 @@ function narrowBatch(handler, item) {
 }
 
 /**
- * What an item needs from an agent, decided here and not by the rule: a text gets no tool, a link gets the one site it
+ * What an item needs from an agent, decided here and not by the rule: a text gets no tool (or the sites of the links in it), a link gets the one site it
  * points to, a file gets only its own copy. A rule can still name a mode of its own ('think' | 'files' | 'web' | 'open');
  * 'open' is never picked here: it hands the agent everything the person's own setup allows, so only the person asks for it.
  */

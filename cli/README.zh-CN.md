@@ -81,7 +81,7 @@ created: 2026-10-04T07:30:00.000Z
 把它指向 Obsidian 或 Logseq 的某个文件夹，每一条就都成了那里的一篇笔记。
 
 - **不漏一条，也不重复。** 文件安全写好之后，进度才往前走；文件夹里已经有的文件从不覆盖。
-- **文件没下载下来**，原位置会留一篇说明，写清原因和重新拉取的命令：`dropit watch --from 45`。
+- **文件没下载下来**：`watch` 运行期间会自动重试，最多三次，大约在 12 分钟内；原位置会先留一篇说明，写清原因和手动重新拉取的命令：`dropit watch --from 45`。
 - **重新拉取：** `dropit watch --days 3`（最近三天）或 `--from 40`（从第 40 条起）。
   新加入的设备只收加入之后投的内容；想要以前的，就这样拉回来 —— 能拉回多久，取决于你的套餐保留多久。
 - 这台机器自己投的也会收下来，所以这个文件夹是一份完整的记录。
@@ -397,7 +397,7 @@ dropit me              # free · 2/2 台设备 · 1.2/30 MB · 单个文件最�
   千万别分享或提交它。
 - 终端加入后是一台完整权限的设备：能投、能收、能添加设备。
 - 输出默认英文，`LANG` 是中文时显示简体中文；用 `DROPIT_LANG=en` 或 `DROPIT_LANG=zh` 强制指定。
-- 问题和建议：[提一个 issue](https://github.com/smart-kits/dropit-client/issues)（是公开的 —— 别贴 token，`dk_…`）。
+- 问题和建议：[反馈页](https://dropit.smart-kits.xyz/feedback?client=cli)，或[提一个 issue](https://github.com/smart-kits/dropit-client/issues)（是公开的 —— 别贴 token，`dk_…`）。
 
 
 ## 其他设备

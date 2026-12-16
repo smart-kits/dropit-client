@@ -32,11 +32,16 @@ const FILES_MAX = 10;                        // files sent together — the same
 const UPLOAD_CONCURRENCY = 3;                // files in flight at once when several are sent together
 const PREFETCH_WINDOW = 3;                   // watch: downloads running ahead of the one being written
 const PREFETCH_BYTES = 64 * 1024 * 1024;     // watch: most that the window holds in memory (a bigger single file goes alone)
+const FILE_RETRY_MS = [30_000, 120_000, 600_000];   // watch: a file that failed to download is tried again after these waits; then only by --from
+const FILE_WAIT_MS = 60_000;                 // …and this long after a try that never reached the service (not counted as one)
+const METER_FROM = 1024 * 1024;              // a file at least this big shows how far it is, on a terminal
+const METER_MS = 200;
 const BATCH_QUIET_MS = 90_000;               // watch: a batch still short of its count is handed to the rule this long after its last item arrived…
 const BATCH_MAX_MS = 300_000;                // …and at the latest this long after its first
 const NOTES_WAIT_MS = 3_000;                 // watch: at most this long is spent reading the account before connecting
 const BATCH_KEEP_MS = 24 * 3_600_000;        // watch: a handled batch is remembered this long, so a member that comes late is not run on its own
-const VERSION = '1.2.1';                     // released as cli-<VERSION> on GitHub; bump when this file changes
+const VERSION = '1.3.0';                     // released as cli-<VERSION> on GitHub; bump when this file changes
+const FEEDBACK_URL = `https://dropit.smart-kits.xyz/feedback?client=cli&v=${VERSION}`;
 
 // ── Language ────────────────────────────────────────────────────────────
 // English by default; Simplified Chinese when the environment asks for it.
@@ -178,6 +183,8 @@ const T = {
     downloadFailed: (seq, why) => `Download failed #${seq}: ${why}`,
     missingFile: (name) => `This file is no longer available (it expired or was removed): ${name}`,
     retryHint: (seq) => `To fetch it again: dropit watch --from ${seq}`,
+    receiving: (n, files, size) => `${n} item${n === 1 ? '' : 's'}, downloading ${files} file${files === 1 ? '' : 's'}${size ? ` (${size})` : ''}…`,
+    retryIn: (n, sec) => `${n} file${n === 1 ? '' : 's'} will be tried again in ${sec < 60 ? `${sec} s` : `${Math.round(sec / 60)} min`}`,
     badFlag: (flag) => `${flag} needs a positive number`,
     wsConnected: 'Real-time delivery connected',
     wsConnectedTrial: (left) => `Real-time delivery connected · trial: ${left}`,
@@ -222,7 +229,7 @@ const T = {
     wsTrialFull: 'Caught up. Today\'s real-time delivery spots are full — watch waits and reconnects a little after midnight UTC.',
     // `dropit upgrade`
     upgradePlans: 'Plans and checkout for this account:',
-    upgradeRenew: 'Renew Paid for another year:',
+    upgradeRenew: 'Keep Paid for good with lifetime:',
     upgradeKeepFresh: 'The link works for a short while; for a fresh one, run dropit upgrade again.',
     upgradeClosed: 'Paying is not open right now — try again later',
     upgradeForGood: 'This account has Paid for good — nothing to renew',
@@ -263,7 +270,7 @@ const T = {
       testEnvOpen: 'Environment: all of yours (names only, values are not shown):',
       guideLine: 'Guide, to have the agent read videos or use your own tools: https://github.com/smart-kits/dropit-client/blob/main/docs/ai-videos.md',
       audioNote: 'The agent may not be able to read audio or video files, or to hear what is said in a linked video (it depends on the agent you chose). We suggest a transcription tool of your own to handle them.',
-      permAuto: 'decided by what arrives: a text gets no tool, a link can open its one site, a file can read its own copy',
+      permAuto: 'decided by what arrives: a text gets no tool, or only the sites of the links in it; a link can open its one site, a file can read its own copy',
       agentLine: (id, label, where) => `${id}  ${label}  ${where}`,
       notFound: 'not found. Install it following its own instructions',
       foundVerified: (path, v, modes) => `${path} · checked on ${v}: ${modes}`,
@@ -432,7 +439,8 @@ of a command or an agent. dropit never puts content on a command line; --exec an
 on standard input only.
 
 Language: English by default; set DROPIT_LANG=zh for Simplified Chinese.
-Source code, and problems or ideas: https://github.com/smart-kits/dropit-client/issues
+Problems or ideas: ${FEEDBACK_URL}
+Source code: https://github.com/smart-kits/dropit-client
 `,
   },
   zh: {
@@ -557,6 +565,8 @@ Source code, and problems or ideas: https://github.com/smart-kits/dropit-client/
     downloadFailed: (seq, why) => `下载失败 #${seq}：${why}`,
     missingFile: (name) => `这个文件已经取不到了（过期或已删除）：${name}`,
     retryHint: (seq) => `重新拉取：dropit watch --from ${seq}`,
+    receiving: (n, files, size) => `收到 ${n} 条，正在下载 ${files} 个文件${size ? `（${size}）` : ''}…`,
+    retryIn: (n, sec) => `${n} 个文件将在 ${sec < 60 ? `${sec} 秒` : `${Math.round(sec / 60)} 分钟`}后自动重试`,
     badFlag: (flag) => `${flag} 后面要跟一个正整数`,
     wsConnected: '实时送达已连接',
     wsConnectedTrial: (left) => `实时送达已连接 · 体验${left}`,
@@ -592,7 +602,7 @@ Source code, and problems or ideas: https://github.com/smart-kits/dropit-client/
     paidAgain: '再开通付费版：',
     wsTrialFull: '已补齐。今天的实时送达名额满了 —— watch 等到 UTC 零点过后自动重连。',
     upgradePlans: '这个账号的套餐和结账：',
-    upgradeRenew: '再续一年付费版：',
+    upgradeRenew: '购买终身，一直使用付费版：',
     upgradeKeepFresh: '链接只在一小段时间内有效；过期了再运行一次 dropit upgrade 取新的。',
     upgradeClosed: '现在不能付款，稍后再试',
     upgradeForGood: '这个账号的付费版是终身的，不用续',
@@ -633,7 +643,7 @@ Source code, and problems or ideas: https://github.com/smart-kits/dropit-client/
       testEnvOpen: '环境变量：你的全部（只显示名字，不显示值）：',
       guideLine: '指南，想让 agent 读视频、用你自己的工具：https://github.com/smart-kits/dropit-client/blob/main/docs/ai-videos.zh-CN.md',
       audioNote: 'agent 可能无法读取音频和视频文件，也可能听不到链接里的视频说了什么（取决于你选的 agent）。建议自己装转写工具来处理。',
-      permAuto: '按收到的内容决定：文字没有工具，链接只能打开它指向的那一个网站，文件只能读它自己的副本',
+      permAuto: '按收到的内容决定：文字没有工具（带链接时只能打开那些链接指向的网站），链接只能打开它指向的那一个网站，文件只能读它自己的副本',
       agentLine: (id, label, where) => `${id}  ${label}  ${where}`,
       notFound: '没找到。请按该 agent 自己的安装说明安装',
       foundVerified: (path, v, modes) => `${path} · 已在 ${v} 上验证：${modes}`,
@@ -801,7 +811,8 @@ parts：ocr = 图片 / PDF 抽文字 · audio = 语音和视频 · link = 链接
 dropit 从不把内容放进命令行；--exec 和 agent 规则只通过标准输入拿到内容。
 
 语言：默认英文；设置 DROPIT_LANG=zh 使用简体中文。
-源代码，以及问题和建议：https://github.com/smart-kits/dropit-client/issues
+问题和建议：${FEEDBACK_URL}
+源代码：https://github.com/smart-kits/dropit-client
 `,
   },
 };
@@ -1505,7 +1516,7 @@ async function watch(args) {
   const state = {
     token: cfg.token, cursor: cfg.cursor ?? 0, since: 0, syncing: false, again: false,
     socket: null, connecting: false, retryTimer: null, retry: 0, openedAt: 0, lastBeat: 0, until: null, off: null,
-    exec, noHandlers, recent, queue: newQueue(), ctx: watchContext(), batches: new Map(),
+    exec, noHandlers, recent, queue: newQueue(), ctx: watchContext(), batches: new Map(), failed: new Map(), fileTimer: null,
   };
   if (from || days) {
     state.cursor = from ? from - 1 : 0;
@@ -1540,21 +1551,36 @@ async function pullInto(dir, state) {
   try {
     do {
       state.again = false;
+      let confirming = false;
       for (let hasMore = true; hasMore; ) {
         const cfg = load();
         if (cfg.token !== state.token) adopt(state, cfg);
         const since = state.since ? `&since=${state.since}` : '';
-        const page = await api(cfg, 'GET', `/v1/pull?after=${state.cursor}&limit=200${since}`);
+        let page;
+        try { page = await api(cfg, 'GET', `/v1/pull?after=${state.cursor}&limit=200${since}${confirming ? '&why=ack' : ''}`); } catch (err) {
+          if (confirming && !AUTH_LOST.has(err.code)) break;   // everything is written: the next pull says so instead
+          throw err;
+        }
         const ahead = new Map();                   // seq → the download already running for it (see prefetch)
+        let wrote = false;
+        announce(dir, page.items);
         for (const [at, item] of page.items.entries()) {
           prefetch(dir, page.items, at, ahead);
-          batch.push({ item, written: await writeItem(dir, item, ahead.get(item.seq)) });
+          const written = await writeItem(dir, item, ahead.get(item.seq), (final) => fileFailed(state, item.seq, final));
+          if (!written || written.fresh) wrote = true;   // a file that is gone for good leaves its note: that is all this machine will get
+          if (written) state.failed?.delete(item.seq);
+          batch.push({ item, written });
           ahead.delete(item.seq);   // handed on at the end, newest few only: receiving never waits for a command or an agent
           state.cursor = item.seq;                 // item by item: a failure stops exactly there
         }
-        state.cursor = page.next_after;            // advance only after writing: a duplicate beats a lost item
-        saveCursor(state);
-        hasMore = page.has_more;
+        if (!confirming || page.next_after > state.cursor) {
+          state.cursor = page.next_after;          // advance only after writing: a duplicate beats a lost item
+          saveCursor(state);
+        }
+        // The service learns how far this machine got from where its next pull starts. So once something was written, ask one more
+        // time: the sender sees it arrived now, not whenever the next item comes. Not while a file is still to be tried again.
+        confirming = !page.has_more && wrote && !state.again && !filesWaiting(state);
+        hasMore = page.has_more || confirming;
       }
     } while (state.again);
   } catch (err) {
@@ -1563,8 +1589,75 @@ async function pullInto(dir, state) {
     console.error(t.pullFailed(err.message));
   } finally {
     state.syncing = false;
+    planFileRetry(dir, state);
     handOn(state, dir, batch);                     // also when the pull failed half way: what was written still goes on
   }
+}
+
+/** Before the files of a page: how much is coming. Words alone are there at once and need no announcing */
+function announce(dir, items) {
+  const fresh = items.filter((it) => !fs.existsSync(path.join(dir, it.url ? fileNameOf(it) : `${stampOf(it)}-${it.seq}.md`)));
+  const files = fresh.filter((it) => it.url);
+  const bytes = files.reduce((n, it) => n + (it.bytes || 0), 0);
+  if (files.length) console.log(t.receiving(fresh.length, files.length, bytes ? sizeText(bytes) : ''));
+}
+
+// ── Files that failed to download: tried again while watch runs ─────────
+
+/** One more failed try. `final`: trying again cannot help (the file is gone, today's downloads are used up) */
+function fileFailed(state, seq, final) {
+  if (!state.failed) return;
+  const tries = state.failed.get(seq)?.tries ?? 0;
+  if (final || tries >= FILE_RETRY_MS.length) state.failed.delete(seq);
+  else state.failed.set(seq, { tries: tries + 1, next: Date.now() + FILE_RETRY_MS[tries] });
+}
+
+const filesWaiting = (state) => (state.failed?.size ?? 0) > 0;
+
+/** One timer, for the earliest. It does not keep the process alive: without real-time, watch catches up and ends */
+function planFileRetry(dir, state) {
+  clearTimeout(state.fileTimer);
+  if (!filesWaiting(state)) return;
+  const wait = Math.max(1_000, Math.min(...[...state.failed.values()].map((f) => f.next)) - Date.now());
+  const first = Math.min(...[...state.failed.values()].map((f) => f.next));
+  if (typeof WebSocket !== 'undefined' && state.retrySaid !== first) console.log(t.retryIn(state.failed.size, Math.round(wait / 1000)));   // once per wait, not on every pull
+  state.retrySaid = first;
+  state.fileTimer = setTimeout(() => retryFiles(dir, state), wait);
+  state.fileTimer.unref?.();
+}
+
+async function retryFiles(dir, state) {
+  if (state.syncing) { state.fileTimer = setTimeout(() => retryFiles(dir, state), 1_000); state.fileTimer.unref?.(); return; }
+  state.syncing = true;                            // a push meanwhile asks for one more round (see pullInto)
+  state.again = false;
+  const batch = [];
+  try {
+    for (const [seq, f] of [...state.failed]) {
+      if (f.next > Date.now() + 1_000) continue;
+      const cfg = load();
+      if (cfg.token !== state.token) { adopt(state, cfg); break; }   // another account's files: forgotten there
+      let item;
+      // A download address lasts a few minutes: ask for this one item again
+      try { item = (await api(cfg, 'GET', `/v1/pull?after=${seq - 1}&limit=1&why=retry`)).items.find((x) => x.seq === seq); } catch (err) {
+        if (AUTH_LOST.has(err.code)) stopWatch(err.message);
+        for (const w of state.failed.values()) w.next = Math.max(w.next, Date.now() + FILE_WAIT_MS);   // not the files' fault: no try used up
+        break;
+      }
+      if (!item?.url) { state.failed.delete(seq); continue; }
+      const written = await writeItem(dir, item, undefined, (final) => fileFailed(state, seq, final));
+      if (!written) continue;
+      state.failed.delete(seq);
+      batch.push({ item, written });
+    }
+  } catch (err) {
+    console.error(t.pullFailed(err.message));
+  } finally {
+    state.syncing = false;
+    handOn(state, dir, batch);
+  }
+  // Nothing left to wait for: the service may hear how far this machine got. Also what a push asked for meanwhile
+  if (state.again || !filesWaiting(state)) await pullInto(dir, state);
+  else planFileRetry(dir, state);
 }
 
 /**
@@ -1623,6 +1716,7 @@ function adopt(state, cfg) {
   state.since = 0;
   for (const b of state.batches?.values() ?? []) clearTimeout(b.timer);   // a batch waiting for the earlier account's items
   state.batches?.clear();
+  state.failed?.clear();                           // the earlier account's files
   console.log(t.accountChanged);
   if (state.socket) dropSocket(state);
 }
@@ -1640,15 +1734,52 @@ function stopWatch(msg) {
 const stampOf = (item) => new Date(item.created_at).toISOString().slice(0, 10);
 const fileNameOf = (item) => `${stampOf(item)}-${item.seq}-${sanitize(item.meta?.filename ?? 'file')}`;
 
-/** Download one binary item: its bytes, or why not. Never rejects, so one started early and not yet awaited can't go unhandled. */
-async function download(item, name) {
-  try {
-    const res = await fetch(item.url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
-    if (res.ok) return { bytes: Buffer.from(await res.arrayBuffer()) };
-    return { reason: res.status === 404 ? t.missingFile(name) : t.downloadFailed(item.seq, `HTTP ${res.status}`) };
-  } catch (err) {
-    return { reason: t.downloadFailed(item.seq, err.message) };
+/**
+ * Download one binary item: its bytes, or why not (`final`: trying again won't help). Never rejects, so one started early and not yet
+ * awaited can't go unhandled. `meter` on what it returns counts the bytes as they come.
+ */
+function download(item, name) {
+  const meter = { got: 0, total: item.bytes || 0 };
+  const run = async () => {
+    try {
+      const res = await fetch(item.url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
+      if (!res.ok) {
+        return { reason: res.status === 404 ? t.missingFile(name) : t.downloadFailed(item.seq, `HTTP ${res.status}`), final: [404, 410, 429].includes(res.status) };
+      }
+      if (!res.body) return { bytes: Buffer.from(await res.arrayBuffer()) };
+      const parts = [];
+      for await (const part of res.body) { parts.push(part); meter.got += part.length; }
+      return { bytes: Buffer.concat(parts) };
+    } catch (err) {
+      return { reason: t.downloadFailed(item.seq, err.message) };
+    }
+  };
+  return Object.assign(run(), { meter });
+}
+
+/** Wait for a download; on a terminal, a big one shows how far it is on a line that is cleared when it is done */
+async function watched(dl, name) {
+  const m = dl.meter;
+  if (!process.stdout.isTTY || process.env.TERM === 'dumb' || !(m?.total >= METER_FROM)) return dl;
+  const head = cut(name, Math.max(10, (process.stdout.columns || 80) - 12));
+  let drawn = false;
+  const timer = setInterval(() => {
+    drawn = true;
+    process.stdout.write(`\x1b[2K  ${head} ${Math.min(99, Math.floor((m.got / m.total) * 100))}%\r`);   // the cursor stays at the start: another line writes over it
+  }, METER_MS);
+  try { return await dl; } finally {
+    clearInterval(timer);
+    if (drawn) process.stdout.write('\x1b[2K\r');
   }
+}
+
+/** `s` in at most `width` columns, with … in the middle so the extension still shows */
+function cut(s, width) {
+  if (cols(s) <= width) return s;
+  let [a, b] = ['', ''];
+  const chars = Array.from(s);
+  while (chars.length && cols(a) + cols(b) < width - 3) { a += chars.shift(); if (chars.length) b = chars.pop() + b; }
+  return `${a}…${b}`;
 }
 
 /**
@@ -1685,8 +1816,8 @@ function freeName(dir, name, same) {
   }
 }
 
-/** `ahead`: this item's download if it was started early (see prefetch) */
-async function writeItem(dir, item, ahead) {
+/** `ahead`: this item's download if it was started early (see prefetch). `failed(final)`: called when its file could not be had */
+async function writeItem(dir, item, ahead, failed = () => {}) {
   const stamp = stampOf(item);
   if (item.url) {                                  // binary item: fetch from its signed download URL
     // The same name can belong to another account's file (their numbering overlaps): a file of another size is not this one
@@ -1698,7 +1829,7 @@ async function writeItem(dir, item, ahead) {
     // after it, and a network that can't reach the file store never recovers on its own. The note says
     // how to fetch it again; when a later pull succeeds, the note goes.
     const note = path.join(dir, `${stamp}-${item.seq}.md`);
-    const got = await (ahead ?? download(item, name));
+    const got = await watched(ahead ?? download(item, name), name);
     let reason = got.reason;
     if (got.bytes) {
       try {
@@ -1713,6 +1844,7 @@ async function writeItem(dir, item, ahead) {
     fs.writeFileSync(note, `---\ndropit_seq: ${item.seq}\nkind: ${yamlValue(item.kind)}\nsource: ${yamlValue(item.source)}\n---\n\n`
       + `${reason}\n\n${t.retryHint(item.seq)}\n`);
     console.error(reason);
+    failed(!!got.final);
     return null;
   }
   // The same name can belong to another account's item (their numbering overlaps): only the same item, by its time, counts as written
@@ -2497,7 +2629,7 @@ function narrowBatch(handler, item) {
 }
 
 /**
- * What an item needs from an agent, decided here and not by the rule: a text gets no tool, a link gets the one site it
+ * What an item needs from an agent, decided here and not by the rule: a text gets no tool (or the sites of the links in it), a link gets the one site it
  * points to, a file gets only its own copy. A rule can still name a mode of its own ('think' | 'files' | 'web' | 'open');
  * 'open' is never picked here: it hands the agent everything the person's own setup allows, so only the person asks for it.
  */
@@ -3646,7 +3778,7 @@ async function runCmd(args, io = defaultIo()) {
 /**
  * `dropit upgrade`: the plans page of this account, as a link to open. A free account gets the page its own link opens
  * (the link lasts a little while — run this again for a fresh one); a paid one that does not renew by itself gets a new
- * checkout to renew for a year, made now. One that renews itself or is paid for good has nothing to buy.
+ * checkout for lifetime (the only plan on sale), made now. One that renews itself or is paid for good has nothing to buy.
  */
 async function upgrade() {
   const cfg = needToken();
@@ -3659,7 +3791,7 @@ async function upgrade() {
   }
   if (m.paid_kind === 'life') return console.log(t.upgradeForGood);
   if (m.renews === true) return console.log(t.upgradeRenews);
-  const made = await api(cfg, 'POST', '/v1/checkout', { plan: 'year_once', from: 'cli' });
+  const made = await api(cfg, 'POST', '/v1/checkout', { plan: 'life', from: 'cli' });
   const url = safeLink(made.checkout_url);
   if (!url) throw new Error(t.upgradeClosed);
   console.log(`${t.upgradeRenew}\n${withSrc(url, 'cli')}`);
@@ -3689,7 +3821,7 @@ if (require.main === module) {
     // who a send goes to, and how a send reads back
     groupOf, rulesOn, batchJoin, batchItem, batchSource, runBatch, finishBatches, waitingBatches, stopRealtime, forgetDevices, batchFlags, withSrc,
     toFlag, flagValue, slotPlan, newCode, wordsOf, resolveWords, targetLabel, targetFor, savedTargets, settleDefault, setDefault, receiptLine, targetCmd, deviceLines, accountTagOf, send,
-    receivers, shellQuote, pair, devices, cols, padCols, sizeText, colorOn, BATCH_QUIET_MS, BATCH_MAX_MS, RECENT_DEFAULT, newQueue, agentsCmd, handlersCmd, runCmd, kindOfFile, planOf, commandLine, writeItem,
+    receivers, shellQuote, pair, devices, cols, padCols, sizeText, colorOn, BATCH_QUIET_MS, BATCH_MAX_MS, RECENT_DEFAULT, newQueue, agentsCmd, handlersCmd, runCmd, kindOfFile, planOf, commandLine, writeItem, pullInto, retryFiles, FILE_RETRY_MS, cut,
     RUN_AGENTS, RUN_KINDS, RUN_DEFAULTS, planRun, composeInput, sanitizeAnswer, safeFileName, detectAgents, composePrompt, kindsFor, resultDocument,
   };
 }

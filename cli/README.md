@@ -87,8 +87,8 @@ Point it at an Obsidian or Logseq folder and every item becomes a note there.
 
 - **Nothing is skipped, nothing doubled.** Its place in the queue moves only after a file is safely written;
   files already in the folder are never overwritten.
-- **A file that won't download** leaves a note in its place saying why, and the command that fetches it again:
-  `dropit watch --from 45`.
+- **A file that won't download** is tried again by itself up to three times, over about 12 minutes, while `watch` runs. Meanwhile a note
+  in its place says why, with the command that fetches it by hand: `dropit watch --from 45`.
 - **Pull again:** `dropit watch --days 3` (the last three days) or `--from 40` (from item #40 on).
   A newly joined device starts with what's sent after it joined; this is how you get what came before,
   for as long as your plan keeps items.
@@ -240,7 +240,7 @@ chosen, but dropit has not checked what they can be held to, so for those the li
 **Keep in mind**
 
 - **What arrives is untrusted input.** Anyone holding a send-only key for your account can put text in front of the agent. That is why
-  a text gets no tools, and why the content only ever goes to the agent's standard input, never onto a command line.
+  a text gets no tools (or only the sites of the links in it), and why the content only ever goes to the agent's standard input, never onto a command line.
 - **The first time, you are told** that everything matching the rule is handed to the agent you chose; dropit does not handle or store it.
 - The rule lives in `~/.config/dropit/agents.json`, apart from the file that holds your key. dropit never deletes or overwrites it if it
   can't be read; it tells you and leaves it alone.
@@ -450,7 +450,7 @@ Pairing codes are forgiving: case, spaces, dashes and `0`/`O` or `1`/`I`/`l` mix
   the `watch` folder. Never share or commit it.
 - The terminal joins as a full device: it can send, receive and add devices.
 - Output is in English, or Simplified Chinese when `LANG` is Chinese. `DROPIT_LANG=en` or `DROPIT_LANG=zh` overrides.
-- Problems or ideas: [open an issue](https://github.com/smart-kits/dropit-client/issues) (it's public — never paste a token, `dk_…`).
+- Problems or ideas: the [feedback page](https://dropit.smart-kits.xyz/feedback?client=cli), or [open an issue](https://github.com/smart-kits/dropit-client/issues) (public — never paste a token, `dk_…`).
 
 
 ## The other devices

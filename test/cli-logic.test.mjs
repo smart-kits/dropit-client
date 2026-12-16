@@ -1081,7 +1081,7 @@ ok('refusal names both ways out', en.alreadyJoined.includes('dropit pair <code>'
     ok('upgrade, free with no link from the service: says paying is not open', r.thrown?.includes(en.upgradeClosed), JSON.stringify(r));
     route = mine({ plan: 'paid', paid_kind: 'year', renews: false });
     r = await run(() => cli.upgrade());
-    is('upgrade, paid and not renewing: asks for a one-year checkout from the CLI, prints its link', [r.reqs.find((x) => x.path === '/v1/checkout').body, r.out.join('\n').includes('https://dropit.test/upgrade?_ptxn=txn_x&src=cli')], [{ plan: 'year_once', from: 'cli' }, true]);
+    is('upgrade, paid and not renewing: asks for a lifetime checkout from the CLI, prints its link', [r.reqs.find((x) => x.path === '/v1/checkout').body, r.out.join('\n').includes('https://dropit.test/upgrade?_ptxn=txn_x&src=cli')], [{ plan: 'life', from: 'cli' }, true]);
     route = mine({ plan: 'paid', paid_kind: 'year', renews: true });
     r = await run(() => cli.upgrade());
     ok('upgrade, paid and renewing by itself: nothing to buy, no checkout made', r.out.join('\n').includes(en.upgradeRenews) && !paths(r).includes('POST /v1/checkout'), r.out.join('|'));
