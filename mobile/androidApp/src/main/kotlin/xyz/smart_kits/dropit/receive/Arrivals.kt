@@ -96,6 +96,33 @@ class Arrivals(private val context: Context) {
         }
     }
 
+    /** How far a download is, in the place of the notice it was started from; [downloadResult] takes its place. Gone by itself if the download is cut off */
+    @SuppressLint("MissingPermission")
+    /** Is this letter's notice still there? */
+    fun showing(letterId: String): Boolean = runCatching {
+        context.getSystemService(android.app.NotificationManager::class.java).activeNotifications.any { it.id == letterId.hashCode() && it.tag == null }
+    }.getOrDefault(false)
+
+    fun downloadProgress(letterId: String, name: String, percent: Int) {
+        if (!allowed) return
+        nm.notify(
+            letterId.hashCode(),
+            NotificationCompat.Builder(context, App.CHANNEL_RECEIVE)
+                .setSmallIcon(R.drawable.ic_tile)
+                .setContentTitle(context.getString(R.string.dl_saving, name))
+                .setProgress(100, percent, false)
+                .setContentIntent(openApp())
+                .setSilent(true)
+                .setOnlyAlertOnce(true)
+                .setTimeoutAfter(120_000)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(
+                    NotificationCompat.Builder(context, App.CHANNEL_RECEIVE).setSmallIcon(R.drawable.ic_tile).setContentTitle(context.app.strings.render(LOCKED_NOTICE)).build(),
+                )
+                .build(),
+        )
+    }
+
     /**
      * A line about a download in the place of the notice it came from: saved (a tap opens the file), or why it was not. [savedUri] is
      * where the file is on the phone; without it a tap opens dropit.

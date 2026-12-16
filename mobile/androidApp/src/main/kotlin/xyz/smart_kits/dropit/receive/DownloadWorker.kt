@@ -3,6 +3,7 @@ package xyz.smart_kits.dropit.receive
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -30,11 +31,11 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
     override suspend fun getForegroundInfo(): ForegroundInfo = foreground(applicationContext.app.letters.all.value.firstOrNull { it.id == letterId }?.files?.firstOrNull()?.name ?: "")
 
-    private fun foreground(name: String): ForegroundInfo {
+    private fun foreground(name: String, percent: Int = -1): ForegroundInfo {
         val note = NotificationCompat.Builder(applicationContext, App.CHANNEL_SEND)
             .setSmallIcon(R.drawable.ic_tile)
             .setContentTitle(applicationContext.getString(R.string.dl_saving, name))
-            .setProgress(0, 0, true)
+            .setProgress(100, percent.coerceAtLeast(0), percent < 0)
             .setOngoing(true)
             .setSilent(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -58,7 +59,18 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             app.arrivals.downloadResult(letter.id, words.getString(R.string.dl_expired))
             return Result.success()
         }
-        when (val result = app.downloader.save(letter, file)) {
+        var shownAt = 0L
+        val result = app.downloader.save(letter, file) { percent ->
+            // The system drops a package's notifications past a few a second
+            val at = SystemClock.elapsedRealtime()
+            if (at - shownAt >= 700) {
+                shownAt = at
+                // From Android 12 an expedited job has no notification of its own: the notice the button was on says how far it is
+                if (Build.VERSION.SDK_INT >= 31) app.arrivals.downloadProgress(letter.id, file.name, percent)
+                else runCatching { setForeground(foreground(file.name, percent)) }
+            }
+        }
+        when (result) {
             is Downloader.Result.Saved -> app.arrivals.downloadResult(letter.id, words.getString(R.string.dl_saved, file.name), result.uri, file.mime)
             Downloader.Result.Expired -> app.arrivals.downloadResult(letter.id, words.getString(R.string.dl_expired))
             // When they start again is what the phone kept when the limit was met (it is the same whether the app is open or not)

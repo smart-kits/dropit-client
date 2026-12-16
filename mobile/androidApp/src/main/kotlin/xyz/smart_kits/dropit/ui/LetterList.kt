@@ -83,6 +83,7 @@ import xyz.smart_kits.dropit.shared.ResendAvail
 import xyz.smart_kits.dropit.shared.SaveFailure
 import xyz.smart_kits.dropit.shared.SendFailure
 import xyz.smart_kits.dropit.shared.deliveryOf
+import xyz.smart_kits.dropit.shared.soleReceiver
 import xyz.smart_kits.dropit.shared.receiversOf
 import xyz.smart_kits.dropit.shared.resendAvail
 import xyz.smart_kits.dropit.shared.fileSize
@@ -254,7 +255,10 @@ private fun statusOf(l: Letter, now: Long, ops: LetterOps): Status? {
         }
     }
     return when {
-        views.any { it.saving } -> Status(Tone.NV, stringResource(R.string.st_saving))
+        views.any { it.saving } -> {
+            val percent = l.files.firstNotNullOfOrNull { f -> f.seq?.let { ops.progress[it] } }
+            Status(Tone.NV, if (percent == null) stringResource(R.string.st_saving) else stringResource(R.string.st_saving_pct, percent))
+        }
         views.all { it.state == FileState.SAVED } -> {
             val pics = l.files.count { it.mime.orEmpty().startsWith("image/") }
             val n = l.files.size
@@ -388,10 +392,10 @@ private fun Strip(l: Letter, now: Long, ops: LetterOps, selecting: Boolean) {
     }
 }
 
-/** What the line under a sent letter's title says: who it went to (tap it to send again), when, and how many of them have it */
+/** What the line under a sent letter's title says: who it went to (tap it to send again), when, and whether they have it ([only]: the one device it was for) */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SentMeta(l: Letter, now: Long, delivery: Delivery?, tappable: Boolean, onTarget: () -> Unit) {
+private fun SentMeta(l: Letter, now: Long, delivery: Delivery?, only: String?, tappable: Boolean, onTarget: () -> Unit) {
     val c = ink
     val ctx = LocalContext.current
     FlowRow(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -406,7 +410,12 @@ private fun SentMeta(l: Letter, now: Long, delivery: Delivery?, tappable: Boolea
         )
         Txt("· ${whenText(ctx, l.at, now)}", sans(12.5.sp, lineHeight = 17.sp), c.dim, maxLines = 1)
         if (delivery != null) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Txt("· ${delivery.got}/${delivery.total}", sans(12.5.sp, lineHeight = 17.sp).copy(fontFeatureSettings = "tnum"), c.dim, maxLines = 1)
+            val words = when {
+                only == null -> stringResource(R.string.got_n, delivery.got, delivery.total)
+                delivery.complete -> stringResource(R.string.got_one, only)
+                else -> stringResource(R.string.got_waiting, only)
+            }
+            Txt("· $words", sans(12.5.sp, lineHeight = 17.sp).copy(fontFeatureSettings = "tnum"), c.dim, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
             delivery.dots()?.let { Txt(it, sans(12.5.sp, lineHeight = 17.sp), c.navy, maxLines = 1) }
         }
     }
@@ -474,7 +483,7 @@ fun LetterRow(
                 title, sans(15.sp, lineHeight = 20.7.sp).let { if (link) it.copy(textDecoration = TextDecoration.Underline) else it }, if (link) c.navy else c.ink,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
-            if (l.mine) SentMeta(l, now, deliveryOf(l, peers, selfId), tappable = !selecting && resend != ResendAvail.NONE) { ops.onResend(l) }
+            if (l.mine) SentMeta(l, now, deliveryOf(l, peers, selfId), soleReceiver(l, peers, selfId), tappable = !selecting && resend != ResendAvail.NONE) { ops.onResend(l) }
             else Txt(metaOf(l, now), sans(12.5.sp, lineHeight = 17.sp), c.dim, Modifier.padding(top = 3.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             status?.let { StatusLine(it) }
             if (l.isBatch) Strip(l, now, ops, selecting)
@@ -525,7 +534,10 @@ private fun FileLine(l: Letter, f: LetterFile, now: Long, ops: LetterOps) {
         Txt(fileSize(f.size), mono(11.5.sp), c.dim, maxLines = 1)
         Spacer(Modifier.weight(1f))
         when {
-            v.saving -> Spinner(c.navy, 16.dp)
+            v.saving -> {
+                f.seq?.let { ops.progress[it] }?.let { Txt("$it%", mono(11.5.sp), c.navy, maxLines = 1) }
+                Spinner(c.navy, 16.dp)
+            }
             v.state == FileState.SAVED -> Glyph(Icons.Check, c.ok, size = 18.dp, name = stringResource(if (f.mime.orEmpty().startsWith("image/")) R.string.st_saved_photo else R.string.st_saved))
             v.state == FileState.EXPIRED -> Txt(stringResource(R.string.expired_short), sans(12.sp), c.red, maxLines = 1)
             v.failure != null && v.failure != SaveFailure.UNSUPPORTED -> Glyph(Icons.Alert, c.red, size = 18.dp, name = stringResource(R.string.st_failed))

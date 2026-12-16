@@ -110,7 +110,8 @@ object Requests {
     )
 
     /** One file in one request; its bytes are the body. The service names it by time and type when there is no `name`. */
-    fun ingestFile(name: String?, mime: String?, group: Group?, from: From?, to: List<String>? = null) = RequestSpec(
+    /** [once]: this one send's own number, the same for every try, so a file whose answer was lost on the way is not kept twice */
+    fun ingestFile(name: String?, mime: String?, group: Group?, from: From?, to: List<String>? = null, once: String? = null) = RequestSpec(
         "POST", "/v1/ingest/file",
         query = buildList {
             add("source" to SOURCE)
@@ -123,6 +124,7 @@ object Requests {
                 add("group" to group.id); add("i" to group.i.toString()); add("n" to group.n.toString())
             }
             if (!to.isNullOrEmpty()) add("to" to to.joinToString(","))
+            if (once != null) add("once" to once)
         },
         contentType = mime?.ifBlank { null } ?: "application/octet-stream",
     )

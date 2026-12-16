@@ -165,6 +165,9 @@
     <string name="set_devices_sub">%1$d/%2$d 台 · 加一台、移除</string>
     <string name="set_plan_sub">%1$s · 已用 %2$s / %3$s</string>
     <string name="set_version">版本</string>
+    <string name="set_feedback">反馈问题或建议</string>
+    <string name="set_auto_save">连接 Wi-Fi 时自动下载文件</string>
+    <string name="set_auto_save_sub">单个文件不超过 20 MB；使用流量时仍需手动下载</string>
     <string name="set_source">开源代码</string>
     <string name="sign_out_confirm">退出</string>
 
@@ -305,6 +308,14 @@
     </plurals>
     <string name="share_nothing">没有可分享的内容：手机上没有这些文件的副本</string>
     <string name="st_saving">保存中…</string>
+    <string name="st_saving_pct">保存中 %1$d%%</string>
+    <string name="got_waiting">等待 %1$s 接收</string>
+    <string name="got_one">%1$s 已收到</string>
+    <string name="got_n">已收到 %1$d/%2$d</string>
+    <plurals name="files_waiting">
+        <item quantity="other">%1$d 个文件待下载</item>
+    </plurals>
+    <string name="files_get_all">全部下载</string>
     <string name="st_offline">没存上：没有网络</string>
     <string name="st_failed">没存上：手机存储或网络出了问题</string>
     <string name="st_expired">已过期，服务器不再保留</string>

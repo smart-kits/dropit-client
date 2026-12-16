@@ -114,6 +114,15 @@ class Store(context: Context) : ClientStore {
         get() = imageMode != IMAGE_ORIGINAL
         set(v) { imageMode = if (v) IMAGE_SHRINK else IMAGE_ORIGINAL }
 
+    /** Files up to [xyz.smart_kits.dropit.shared.AUTO_SAVE_MAX] are saved by themselves on Wi-Fi: on unless the person turned it off */
+    var autoSave: Boolean
+        get() = prefs.getBoolean("auto_save", true)
+        set(v) = prefs.edit().putBoolean("auto_save", v).putLong("auto_save_since", System.currentTimeMillis()).apply()
+
+    /** Only what was sent after this is saved by itself: getting this version, or turning it on, does not fetch everything already in the list */
+    val autoSaveSince: Long
+        get() = prefs.getLong("auto_save_since", 0).takeIf { it > 0 } ?: System.currentTimeMillis().also { prefs.edit().putLong("auto_save_since", it).apply() }
+
     /** How many connection tickets this phone took on which UTC day (see [TicketLedger]): the day's limit survives the app being closed */
     var ticketLedger: TicketLedger
         get() = TicketLedger(prefs.getLong(TICKET_DAY, -1), prefs.getInt(TICKET_COUNT, 0))

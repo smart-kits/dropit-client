@@ -173,6 +173,21 @@ class TargetsTest {
         assertNull(deliveryOf(sent(10, to = listOf("d_gone")), all, me))
     }
 
+    @Test fun `U-T17b the one device a letter was for is named, several are not`() {
+        assertEquals("Web", soleReceiver(sent(10, to = listOf("d_web")), listOf(phone, shortcut, Peer("d_web", "Web"), Peer("d_mac", "Mac")), me))
+        assertEquals("Mac", soleReceiver(sent(10), listOf(phone, shortcut, Peer("d_mac", "Mac")), me))
+        assertNull(soleReceiver(sent(10), listOf(phone, Peer("d_web", "Web"), Peer("d_mac", "Mac")), me))
+        assertNull(soleReceiver(sent(10), null, me))
+    }
+
+    @Test fun `U-T17c files waiting - received, still on the service, not saved and not being saved`() {
+        fun file(seq: Long?, saved: String? = null, expires: Long? = null) = LetterFile("f", 1, seq = seq, saved = saved, expires = expires)
+        val got = sent(1).copy(mine = false, files = listOf(file(1), file(2, saved = "x"), file(3, expires = 50), file(4, expires = 500), file(null)))
+        assertEquals(2, filesWaiting(listOf(got), 100, emptySet()))
+        assertEquals(1, filesWaiting(listOf(got), 100, setOf(4L)))
+        assertEquals(0, filesWaiting(listOf(got.copy(mine = true)), 100, emptySet()))
+    }
+
     @Test fun `U-T18 nothing is said before it is known or when it did not go`() {
         assertNull(deliveryOf(sent(10), null, me))
         assertNull(deliveryOf(sent(), all, me))

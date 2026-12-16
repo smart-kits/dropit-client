@@ -76,6 +76,10 @@ class ApiTest {
         assertEquals("/v1/ingest/file?source=android&name=a.png", Requests.ingestFile("a.png", "image/png", null, null, to = emptyList()).target)
     }
 
+    @Test fun `a send carries its own number, so a second try of it is not a second file`() {
+        assertEquals("/v1/ingest/file?source=android&name=a.png&once=j1-0", Requests.ingestFile("a.png", "image/png", null, null, once = "j1-0").target)
+    }
+
     @Test fun `U-T27 sending again names the item and the devices and is safe to repeat`() {
         val spec = Requests.resend(12, listOf("d_a"))
         assertEquals("POST", spec.method)

@@ -80,6 +80,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -103,7 +105,11 @@ import xyz.smart_kits.dropit.BuildConfig
 import xyz.smart_kits.dropit.Me
 import xyz.smart_kits.dropit.R
 import xyz.smart_kits.dropit.app
+import xyz.smart_kits.dropit.shared.DELIVERY_LOOKS_MS
+import xyz.smart_kits.dropit.shared.DELIVERY_WATCH_MS
 import xyz.smart_kits.dropit.shared.FileState
+import xyz.smart_kits.dropit.shared.deliveryOf
+import xyz.smart_kits.dropit.shared.filesWaiting
 import xyz.smart_kits.dropit.shared.canOpenLink
 import xyz.smart_kits.dropit.shared.state
 import xyz.smart_kits.dropit.receive.Downloader
@@ -365,9 +371,29 @@ fun HomeScreen(
     var sheet by remember { mutableStateOf<SheetMode?>(null) }
     var sheetBusy by remember { mutableStateOf(false) }
     var sheetError by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(resumed, me?.devicesUsed) { if ((me?.devicesUsed ?: 0) > 1) peers.refresh(maxAgeMs = 300_000) }
+    val newest = sent.filter { it.failure == null }.maxByOrNull { it.at }
+    LaunchedEffect(resumed, me?.devicesUsed) {
+        // Coming back while the last thing sent had not arrived: that is what the person comes to see
+        val open = newest != null && deliveryOf(newest, peerState.peers, selfId)?.complete == false
+        if ((me?.devicesUsed ?: 0) > 1) peers.refresh(maxAgeMs = if (open) 10_000 else 300_000)
+    }
     LaunchedEffect(showSent) { if (showSent && (me?.devicesUsed ?: 0) > 1) peers.refresh(maxAgeMs = 60_000) }
     LaunchedEffect(sheet) { if (sheet != null) peers.refresh(maxAgeMs = 15_000) }
+    // Just sent: look a few times whether it has arrived, so its line turns to "has it" while the person is still here. Only with this
+    // screen in front, and no more once everyone has it or the last look is over: never a timer that goes on
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(newest?.id, newest?.seqs) {
+        val l = newest ?: return@LaunchedEffect
+        if (System.currentTimeMillis() - l.at > DELIVERY_WATCH_MS) return@LaunchedEffect
+        var waited = 0L
+        for (look in DELIVERY_LOOKS_MS) {
+            delay(look - waited)
+            waited = look
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) continue
+            if (deliveryOf(l, peers.state.value.peers, selfId)?.complete == true) break
+            peers.refresh()
+        }
+    }
     ops.onResend = { l ->
         when (resendAvail(l, System.currentTimeMillis(), receivers.size)) {
             ResendAvail.OK -> { sheetError = null; sheet = SheetMode.Resend(l) }
@@ -590,6 +616,16 @@ fun HomeScreen(
                 }
             } else {
                 pullLine?.let { Txt(it, sans(12.5.sp), c.dim, Modifier.fillMaxWidth().padding(top = 8.dp), align = TextAlign.Center) }
+            }
+        }
+        // Files wait for a tap (each one counts against the day's downloads): how many there are, and all of them at once
+        if (!selecting && !showSent) {
+            val waiting = filesWaiting(received, now, ops.saving)
+            if (waiting > 0 && android.os.Build.VERSION.SDK_INT >= 29) Row(   // saving needs Android 10
+                Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Txt(pluralStringResource(R.plurals.files_waiting, waiting, waiting), sans(12.5.sp, FontWeight.SemiBold), c.ink, Modifier.weight(1f), maxLines = 2)
+                LinkAction({ ops.saveAll(received) }, text = stringResource(R.string.files_get_all), color = c.navy, minSize = 48.dp)
             }
         }
         if (shown.isEmpty()) {

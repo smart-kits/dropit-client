@@ -69,6 +69,7 @@ sealed interface ReceiveStatus {
 fun ReceiveStatus.batteryLimited(unrestricted: Boolean): Boolean = this is ReceiveStatus.Connection && !unrestricted
 
 private const val TOKEN_WAIT_MS = 10_000L      // how long to wait for the push address
+private const val CONFIRM_WAIT_MS = 4_000L        // how long the pull that only says "it arrived" may take
 private const val RETENTION_WAIT_MS = 2_000L      // how long a pull waits to learn how long the plan keeps things
 private const val OPEN_PULL_GAP_MS = 30_000L   // opening and coming back this close together is one pull
 
@@ -347,7 +348,7 @@ class Receiving(
         // known of the plan is only for writing when each file goes. Not known in time: unknown
         val keptFor = withTimeoutOrNull(RETENTION_WAIT_MS) { runCatching { retention() }.getOrNull() }
         return pulling.withLock {
-            val page = try {
+            var page = try {
                 pullAll(store.cursor, why, client::send)
             } catch (e: ApiError) {
                 if (e.failure == Failure.AUTH_LOST) store.forget(e.sentence().key)
@@ -355,23 +356,37 @@ class Receiving(
             } catch (e: OfflineError) {
                 return@withLock Pulled(failed = true, retry = true)
             }
-            // Nothing downloads by itself: a file is saved on a tap (Downloader), because each one counts against the day's downloads
-            val arrival = arrive(page.items, store.deviceId, letters.all.value, store.cursor, unmetered = false, retentionMs = keptFor, cellularMax = -1)
-            arrival.letters.forEach(letters::add)
-            store.cursor = arrival.cursor
-            // Text from another device goes on the clipboard when the person asked for that (only the newest of what came); its notice
-            // then says so instead of offering Copy
-            val clipped = if (announce && store.autoClip) autoClipLetter(arrival.letters)?.also { putOnClipboard(it.text.orEmpty()) } else null
-            // A notice about one file has a Download button; about several, it opens the app, where they are saved on a tap
-            if (announce) arrival.notices.forEach { n ->
-                val letter = arrival.letters.firstOrNull { it.id == n.id }
-                val shown = if (letter != null) noticeOnPhone(letter, n) else n
-                arrivals.show(
-                    if (clipped != null && n.id == clipped.id) shown.copy(title = context.getString(R.string.auto_copied), actions = shown.actions.filter { it != NoticeAction.COPY })
-                    else shown,
-                )
+            var count = 0
+            var confirmed = false
+            while (true) {
+                // Nothing is downloaded here (a pull that follows a push has little time): on Wi-Fi AutoSaveWorker saves small files after it, the rest wait for a tap
+                val arrival = arrive(page.items, store.deviceId, letters.all.value, store.cursor, unmetered = false, retentionMs = keptFor, cellularMax = -1)
+                arrival.letters.forEach(letters::add)
+                store.cursor = arrival.cursor
+                if (arrival.letters.any { it.files.isNotEmpty() }) AutoSaveWorker.enqueue(context)
+                // Text from another device goes on the clipboard when the person asked for that (only the newest of what came); its notice
+                // then says so instead of offering Copy
+                val clipped = if (announce && store.autoClip) autoClipLetter(arrival.letters)?.also { putOnClipboard(it.text.orEmpty()) } else null
+                // A notice about one file has a Download button; about several, it opens the app, where they are saved on a tap
+                if (announce) arrival.notices.forEach { n ->
+                    val letter = arrival.letters.firstOrNull { it.id == n.id }
+                    val shown = if (letter != null) noticeOnPhone(letter, n) else n
+                    arrivals.show(
+                        if (clipped != null && n.id == clipped.id) shown.copy(title = context.getString(R.string.auto_copied), actions = shown.actions.filter { it != NoticeAction.COPY })
+                        else shown,
+                    )
+                }
+                count += arrival.letters.size
+                // The service learns how far this phone got from where its next pull starts. So once something came in, ask one more time:
+                // the sender sees it arrived now, not the next time this phone happens to pull. Everything is kept and shown by
+                // now, so it may fail, and it is not waited for long (the pull that follows a push has about fifteen seconds)
+                if (confirmed || arrival.letters.isEmpty()) break
+                confirmed = true
+                page = withTimeoutOrNull(CONFIRM_WAIT_MS) {
+                    try { pullAll(store.cursor, "ack", client::send) } catch (e: ApiError) { null } catch (e: OfflineError) { null }
+                } ?: break
             }
-            Pulled(count = arrival.letters.size)
+            Pulled(count = count)
         }
     }
 }

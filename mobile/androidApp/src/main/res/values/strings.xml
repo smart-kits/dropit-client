@@ -180,6 +180,9 @@
     <string name="set_devices_sub">%1$d/%2$d · add, remove</string>
     <string name="set_plan_sub">%1$s · %2$s of %3$s used</string>
     <string name="set_version">Version</string>
+    <string name="set_feedback">Report a problem or idea</string>
+    <string name="set_auto_save">Save files automatically on Wi-Fi</string>
+    <string name="set_auto_save_sub">Up to 20 MB each. On mobile data, tap to save.</string>
     <string name="set_source">Source code</string>
     <string name="sign_out_confirm">Sign out</string>
 
@@ -328,6 +331,15 @@
     </plurals>
     <string name="share_nothing">Nothing to share: this phone has no copy of these files</string>
     <string name="st_saving">Saving…</string>
+    <string name="st_saving_pct">Saving… %1$d%%</string>
+    <string name="got_waiting">waiting for %1$s</string>
+    <string name="got_one">%1$s has it</string>
+    <string name="got_n">%1$d/%2$d have it</string>
+    <plurals name="files_waiting">
+        <item quantity="one">%1$d file to download</item>
+        <item quantity="other">%1$d files to download</item>
+    </plurals>
+    <string name="files_get_all">Download all</string>
     <string name="st_offline">Not saved: no connection</string>
     <string name="st_failed">Not saved: phone storage or network problem</string>
     <string name="st_expired">Expired, no longer kept on the service</string>
