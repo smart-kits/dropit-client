@@ -675,12 +675,12 @@ eq('fileSize', [fileSize(11), fileSize(14 * 1024), fileSize(2.34 * 1048576)], ['
   reset();
   let p = pages([{ items: [it(1, 'me'), it(2), it(3)], has_more: false, next_after: 3 }]);
   let r = await R.refreshReceived({ pull: p.pull, selfId: 'me', why: 'open', local });
-  eq('RV4 first time: starts at 0, asks with why=open, lists what others sent', [p.asked, r.list.map((e) => e.seq)], [['/v1/pull?after=0&limit=200&why=open'], [3, 2]]);
+  eq('RV4 first time: starts at 0, asks with why=open, lists what others sent', [p.asked, r.list.map((e) => e.seq)], [['/v1/pull?after=0&limit=200&why=open', '/v1/pull?after=3&limit=200&why=ack'], [3, 2]]);
   eq('RV4 the list and the position are stored together', [mem[R.RECEIVED_KEY].map((e) => e.seq), mem[R.CURSOR_KEY]], [[3, 2], 3]);
 
   p = pages([{ items: [it(4)], has_more: false, next_after: 4 }]);
   r = await R.refreshReceived({ pull: p.pull, selfId: 'me', why: 'manual', local });
-  eq('RV4 next time: continues from the position, why=manual for Refresh', [p.asked, r.list.map((e) => e.seq), mem[R.CURSOR_KEY]], [['/v1/pull?after=3&limit=200&why=manual'], [4, 3, 2], 4]);
+  eq('RV4 next time: continues from the position, why=manual for Refresh', [p.asked, r.list.map((e) => e.seq), mem[R.CURSOR_KEY]], [['/v1/pull?after=3&limit=200&why=manual', '/v1/pull?after=4&limit=200&why=ack'], [4, 3, 2], 4]);
 
   p = pages([{ items: [], has_more: false, next_after: 9 }]);
   await R.refreshReceived({ pull: p.pull, selfId: 'me', why: 'open', local });
@@ -702,7 +702,21 @@ eq('fileSize', [fileSize(11), fileSize(14 * 1024), fileSize(2.34 * 1048576)], ['
   eq('RV4 a page that fails leaves the earlier page kept and the position after it, not past it', [!!threw, mem[R.RECEIVED_KEY].map((e) => e.seq), mem[R.CURSOR_KEY]], [true, [2, 1], 2]);
   p = pages([{ items: [it(3)], has_more: false, next_after: 3 }]);
   await R.refreshReceived({ pull: p.pull, selfId: 'me', why: 'open', local });
-  eq('RV4 …and the next refresh carries on from there', [p.asked, mem[R.RECEIVED_KEY].map((e) => e.seq)], [['/v1/pull?after=2&limit=200&why=open'], [3, 2, 1]]);
+  eq('RV4 …and the next refresh carries on from there', [p.asked, mem[R.RECEIVED_KEY].map((e) => e.seq)], [['/v1/pull?after=2&limit=200&why=open', '/v1/pull?after=3&limit=200&why=ack'], [3, 2, 1]]);
+
+  reset();
+  p = pages([{ items: [it(1)], has_more: false, next_after: 1 }, new Error('offline')]);
+  r = await R.refreshReceived({ pull: p.pull, selfId: 'me', why: 'open', local });
+  eq('RV4 the confirming request fails: what came is listed, nothing is thrown', [r.added, r.more, mem[R.CURSOR_KEY]], [1, false, 1]);
+  reset();
+  p = pages([{ items: [it(1, 'me')], has_more: false, next_after: 1 }]);
+  await R.refreshReceived({ pull: p.pull, selfId: 'me', why: 'open', local });
+  eq('RV4 only this browser\'s own came: nothing to confirm', p.asked.length, 1);
+  reset();
+  const seen = [];
+  p = pages([{ items: [it(1), it(2)], has_more: true, next_after: 2 }, { items: [], has_more: false, next_after: 5 }, { items: [it(6)], has_more: false, next_after: 6 }]);
+  r = await R.refreshReceived({ pull: p.pull, selfId: 'me', why: 'open', local, onPage: (n) => seen.push(n) });
+  eq('RV4 several pages: told how many so far, confirmed once at the end, and what came meanwhile is listed too', [seen, p.asked.map((a) => a.match(/why=(\w+)/)[1]), r.added, mem[R.CURSOR_KEY]], [[2], ['open', 'open', 'ack'], 3, 6]);
 
   reset();
   p = pages(Array.from({ length: 5 }, (_, k) => ({ items: [it(k + 1)], has_more: true, next_after: k + 1 })));
