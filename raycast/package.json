@@ -1,0 +1,70 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "dropit",
+  "title": "Dropit",
+  "description": "Send the clipboard, selected text and files to your other devices, and pick up what they sent to this Mac.",
+  "icon": "icon.png",
+  "author": "smart-kits",
+  "license": "MIT",
+  "platforms": [
+    "macOS"
+  ],
+  "categories": [
+    "Productivity",
+    "Applications"
+  ],
+  "keywords": [
+    "clipboard",
+    "share",
+    "file transfer",
+    "sync",
+    "phone"
+  ],
+  "commands": [
+    {
+      "name": "send-clipboard",
+      "title": "Send Clipboard",
+      "subtitle": "Dropit",
+      "description": "Send what is on the clipboard: text, a link, a picture or a copied file.",
+      "mode": "no-view"
+    },
+    {
+      "name": "send-selection",
+      "title": "Send Selection",
+      "subtitle": "Dropit",
+      "description": "Send the files selected in Finder, or the text selected in any other app.",
+      "mode": "no-view"
+    },
+    {
+      "name": "compose",
+      "title": "Compose Item",
+      "subtitle": "Dropit",
+      "description": "Write a line, attach files, and choose which devices get it.",
+      "mode": "view"
+    },
+    {
+      "name": "received",
+      "title": "Show Received Items",
+      "subtitle": "Dropit",
+      "description": "Show what your other devices sent. Fetched when you open it, never in the background.",
+      "mode": "view"
+    }
+  ],
+  "dependencies": {
+    "@raycast/api": "^2.18.1"
+  },
+  "devDependencies": {
+    "@raycast/eslint-config": "^2.2.0",
+    "@types/node": "26.6.5",
+    "@types/react": "19.3.0",
+    "eslint": "^9.0.0",
+    "prettier": "^3.0.0",
+    "typescript": "^5.8.0"
+  },
+  "scripts": {
+    "build": "ray build -e dist",
+    "dev": "ray develop",
+    "lint": "ray lint",
+    "fix-lint": "ray lint --fix"
+  }
+}
