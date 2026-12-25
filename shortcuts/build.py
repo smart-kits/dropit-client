@@ -20,6 +20,11 @@ One shortcut does all of it:
   nothing was shared, counted as items: a PDF turned into text is empty, and must not fall back to
   the clipboard.
 
+`--ask` builds the second shortcut, "dropit 附加说明" (dropit + note). It uses the pairing the first one
+saved, asks for a note first, then sends both in one go: other devices show the note with the item, and
+an AI that processes what arrives goes by it. The first shortcut stays one step.
+NOT yet run on an iPhone (12-23): it needs a pass on a device before it is offered for download.
+
 Success is a short vibration. Failure is a notification carrying the reason.
 
 What the share sheet hands over was measured on a device (iOS 26, four rounds, 30+ shares):
@@ -38,6 +43,7 @@ import uuid
 
 VERSION = '1.0.0'                  # the signed dropit.shortcut is released as shortcut-<VERSION> on GitHub; bump when it's rebuilt
 TOKEN_FILE = 'dropit-token.txt'
+ASK_FILE = 'dropit-ask.shortcut'
 PAIR_PREFIX = 'dropit-token:'
 OBJ = '￼'                          # placeholder character Shortcuts uses for an inline variable
 
@@ -168,6 +174,9 @@ STRINGS = {
         'error:RATE_LIMITED': 'Sending too fast. Try again in a moment.', 'error:INVALID_TOKEN': 'Pair again.',
         'error:DEVICE_REVOKED': 'This device was removed. Pair again.', 'error:INVALID_REQUEST': 'Nothing usable to send.',
         'error:GLOBAL_CIRCUIT_OPEN': 'dropit is busy. Try again later.',
+        'error:RATE_LIMITEDday': "Today's limit is used up. It starts over at 00:00 UTC.",
+        'error:RATE_LIMITEDhour': 'Too many in the last hour. Try again later.',
+        'ask': 'Add a note',
     },
     'zh': {
         'paired': '配对完成。在分享面板里选 dropit 就能发送。',
@@ -183,6 +192,9 @@ STRINGS = {
         'error:RATE_LIMITED': '发得太快了，稍后再试。', 'error:INVALID_TOKEN': '需要重新配对。',
         'error:DEVICE_REVOKED': '这台设备已被移除，需要重新配对。', 'error:INVALID_REQUEST': '没有可发送的内容。',
         'error:GLOBAL_CIRCUIT_OPEN': 'dropit 现在比较忙，稍后再试。',
+        'error:RATE_LIMITEDday': '今天的次数已用完，北京时间 08:00 恢复。',
+        'error:RATE_LIMITEDhour': '最近一小时投递过多，请稍后再试。',
+        'ask': '附加说明',
     },
 }
 assert STRINGS['en'].keys() == STRINGS['zh'].keys()
@@ -222,11 +234,20 @@ def pick_language():
     ]
 
 
-def failure(err_text):
+def which_limit(post, result):
+    """`result`: over which time a limit counts (day, hour), '' for every other error. The words for the error are looked up under both."""
+    window = new_id()
+    return [action('getvalueforkey', UUID=window, WFInput=attachment(ref_output(post, 'Contents of URL')),
+                   WFGetDictionaryValueType='Value', WFDictionaryKey='window'),
+            as_text(result, ref_output(window, 'Dictionary Value'))]
+
+
+def failure(post, err_text):
     """Say why a send failed: the error's own words, or that dropit couldn't be reached."""
-    msg, failed, offline = new_id(), new_id(), new_id()
+    msg, failed, offline, window = (new_id() for _ in range(4))
     return [
-        *say(msg, 'error:', ref_output(err_text, 'Text')),
+        *which_limit(post, window),
+        *say(msg, 'error:', ref_output(err_text, 'Text'), ref_output(window, 'Text')),
         *say(failed, 'failed'),
         *if_empty(ref_output(msg, 'Text'), then=[
             *say(offline, 'offline'),
@@ -237,14 +258,29 @@ def failure(err_text):
     ]
 
 
-def send_text(api, token_text, raw_ref, type_text=None):
-    """Send `raw_ref` as text and say how it went: sent, already sent a moment ago, or why not."""
+def ask_first():
+    """The note, asked for before anything goes: Cancel stops here and nothing was sent."""
+    prompt, given, given_text, given_enc = (new_id() for _ in range(4))
+    return [
+        *say(prompt, 'ask'),
+        action('ask', UUID=given, WFAskActionPrompt=text(ref_output(prompt, 'Text')), WFInputType='Text', WFAllowsMultilineText=True),
+        as_text(given_text, ref_output(given, 'Provided Input')),
+        action('setvariable', WFVariableName='want', WFInput=attachment(ref_output(given_text, 'Text'))),
+        # Beside a file it goes in a header, which takes plain letters only (and an address would end up in logs)
+        action('urlencode', UUID=given_enc, WFInput=text(ref_output(given_text, 'Text')), WFEncodeMode='Encode'),
+        action('setvariable', WFVariableName='want_enc', WFInput=attachment(ref_output(given_enc, 'URL Encoded Text'))),
+    ]
+
+
+def send_text(api, token_text, raw_ref, type_text=None, ask=False):
+    """Send `raw_ref` as text and say how it went: sent, already sent a moment ago, or why not. `ask`: with the note, in the same send."""
     post, seq, seq_text, err, err_text, label, fallback, repeat = (new_id() for _ in range(8))
     return [
-        action('downloadurl', UUID=post, WFURL=f'{api}/v1/ingest', WFHTTPMethod='POST', WFHTTPBodyType='JSON',
+        action('downloadurl', UUID=post, WFURL=f'{api}/v1/ingest' + ('?ask=none' if ask else ''), WFHTTPMethod='POST', WFHTTPBodyType='JSON',
                ShowHeaders=True,
                WFHTTPHeaders=dictionary([('Authorization', ('Bearer ', ref_output(token_text, 'Text')))]),
-               WFJSONValues=dictionary([('kind', 'text'), ('raw', (raw_ref,)), ('source', 'ios-shortcut')])),
+               WFJSONValues=dictionary([('kind', 'text'), ('raw', (raw_ref,)), ('source', 'ios-shortcut'),
+                                        *([('note', (ref_var('want'),))] if ask else [])])),
         action('getvalueforkey', UUID=seq, WFInput=attachment(ref_output(post, 'Contents of URL')),
                WFGetDictionaryValueType='Value', WFDictionaryKey='seq'),
         as_text(seq_text, ref_output(seq, 'Dictionary Value')),
@@ -253,7 +289,7 @@ def send_text(api, token_text, raw_ref, type_text=None):
         as_text(err_text, ref_output(err, 'Dictionary Value')),
         # Success carries `seq`; so does a repeat within the minute (409, with error DEDUPED).
         # Tested as "empty or not" — "has any value" is true for an empty Text too, so it can't tell.
-        *if_empty(ref_output(seq_text, 'Text'), then=failure(err_text), otherwise=[
+        *if_empty(ref_output(seq_text, 'Text'), then=failure(post, err_text), otherwise=[
             action('vibrate'),
             *if_empty(ref_output(err_text, 'Text'), then=[
                 *say(label, 'sent:', ref_output(type_text, 'Text') if type_text else 'Text'),
@@ -271,11 +307,11 @@ def send_text(api, token_text, raw_ref, type_text=None):
     ]
 
 
-def send_files(api, token_text, count_text):
-    """Upload each shared item in one request; one batch when there are several. Then say how many went."""
+def send_files(api, token_text, count_text, ask=False):
+    """Upload each shared item in one request; one batch when there are several. Then say how many went. `ask`: with the note, in the same send."""
     now, stamp, stamp_enc, batch = (new_id() for _ in range(4))
     loop, item_type, item_type_text, named, blank, name, name_text, name_enc = (new_id() for _ in range(8))
-    post, seq, seq_text, err, err_text, msg, line, failed, lang_text = (new_id() for _ in range(9))
+    post, seq, seq_text, err, err_text, msg, line, failed, lang_text, window = (new_id() for _ in range(10))
     label_key, label, some_failed, sent, offline, mark, fresh, fresh_count, fresh_text, repeat = (new_id() for _ in range(10))
     item, index = ref_var('Repeat Item'), ref_var('Repeat Index')
     return [
@@ -301,11 +337,12 @@ def send_files(api, token_text, count_text):
         as_text(name_text, ref_var('name')),
         action('urlencode', UUID=name_enc, WFInput=text(ref_output(name_text, 'Text')), WFEncodeMode='Encode'),
         action('downloadurl', UUID=post, WFHTTPMethod='POST', WFHTTPBodyType='File', WFRequestVariable=attachment(item),
-               WFURL=text(f'{api}/v1/ingest/file?source=ios-shortcut&name=', ref_output(name_enc, 'URL Encoded Text'),
+               WFURL=text(f'{api}/v1/ingest/file?source=ios-shortcut' + ('&ask=none' if ask else '') + '&name=', ref_output(name_enc, 'URL Encoded Text'),
                           '&at=', ref_output(stamp_enc, 'URL Encoded Text'), '&group=b', ref_output(batch, 'Formatted Date'),
                           '&i=', index, '&n=', ref_output(count_text, 'Text')),
                ShowHeaders=True,
-               WFHTTPHeaders=dictionary([('Authorization', ('Bearer ', ref_output(token_text, 'Text')))])),
+               WFHTTPHeaders=dictionary([('Authorization', ('Bearer ', ref_output(token_text, 'Text'))),
+                                         *([('x-dropit-note', (ref_var('want_enc'),))] if ask else [])])),
         action('getvalueforkey', UUID=seq, WFInput=attachment(ref_output(post, 'Contents of URL')),
                WFGetDictionaryValueType='Value', WFDictionaryKey='seq'),
         as_text(seq_text, ref_output(seq, 'Dictionary Value')),
@@ -314,12 +351,15 @@ def send_files(api, token_text, count_text):
         as_text(err_text, ref_output(err, 'Dictionary Value')),
         # A repeat within the minute also carries `seq` (409 DEDUPED): count only the new ones, one mark each
         *if_empty(ref_output(seq_text, 'Text'), otherwise=[
+            # It went with this one: the rest of the batch goes without it, so it is there once
+            *([action('setvariable', WFVariableName='want_enc', WFInput=attachment(ref_output(blank, 'Text')))] if ask else []),
             *if_empty(ref_output(err_text, 'Text'), then=[
                 action('gettext', UUID=mark, WFTextActionText=text(ref_var('fresh'), 'x')),
                 action('setvariable', WFVariableName='fresh', WFInput=attachment(ref_output(mark, 'Text'))),
             ]),
         ], then=[
-            *say(msg, 'error:', ref_output(err_text, 'Text')),
+            *which_limit(post, window),
+            *say(msg, 'error:', ref_output(err_text, 'Text'), ref_output(window, 'Text')),
             *if_empty(ref_output(msg, 'Text'), then=[
                 *say(offline, 'offline'),
                 action('setvariable', WFVariableName='why', WFInput=attachment(ref_output(offline, 'Text'))),
@@ -364,14 +404,14 @@ def send_files(api, token_text, count_text):
     ]
 
 
-def build(api):
+def build(api, ask=False):
     token_from_input, get_file, clipboard, old_file, old_text, replace, paired, not_paired = (new_id() for _ in range(8))
     input_text, token_text, count, count_text, none_text, type_, type_text, rest = (new_id() for _ in range(8))
     actions = [
         *pick_language(),
-        # 1 · Pairing handoff from the web inbox: save the token, send nothing.
+        # 1 · Pairing handoff from the web inbox: save the token, send nothing. (Only to the first shortcut: the second reads what it saved.)
         as_text(input_text, ref_input()),
-        *if_block(ref_output(input_text, 'Text'), BEGINS_WITH, string=PAIR_PREFIX, then=[
+        *([] if ask else if_block(ref_output(input_text, 'Text'), BEGINS_WITH, string=PAIR_PREFIX, then=[
             action('text.replace', UUID=token_from_input, WFInput=text(ref_output(input_text, 'Text')),
                    WFReplaceTextFind=PAIR_PREFIX, WFReplaceTextReplace=''),
             # Already paired: ask first. Cancel stops the shortcut and keeps the old token.
@@ -388,7 +428,7 @@ def build(api):
             *say(paired, 'paired'),
             notice(ref_output(paired, 'Text')),
             action('exit'),
-        ]),
+        ])),
         # 2 · Load the token.
         action('documentpicker.open', UUID=get_file, WFGetFilePath=TOKEN_FILE,
                WFFileErrorIfNotFound=False, WFShowFilePicker=False),
@@ -398,13 +438,14 @@ def build(api):
             notice(ref_output(not_paired, 'Text')),
             action('exit'),
         ]),
+        *(ask_first() if ask else []),
         # 3 · Nothing shared (Home Screen, Back Tap): send the clipboard. Counted in items, not as text.
         action('count', UUID=count, WFCountType='Items', Input=attachment(ref_input())),
         as_text(count_text, ref_output(count, 'Count')),
         *strip_words(none_text, ref_output(count_text, 'Text'), ['0']),      # 0 leaves nothing; 10 leaves 1
         *if_empty(ref_output(none_text, 'Text'), then=[
             action('getclipboard', UUID=clipboard),
-            *send_text(api, token_text, ref_output(clipboard, 'Clipboard')),
+            *send_text(api, token_text, ref_output(clipboard, 'Clipboard'), ask=ask),
             action('exit'),
         ]),
         # 4 · Photos, videos, files: upload each. Everything else: send as text. No choices, no confirmation.
@@ -412,8 +453,8 @@ def build(api):
         as_text(type_text, ref_output(type_, 'Type')),
         *strip_words(rest, ref_output(type_text, 'Text'), FILE_TYPES),
         *if_empty(ref_output(rest, 'Text'),
-                  then=send_files(api, token_text, count_text),
-                  otherwise=send_text(api, token_text, ref_output(input_text, 'Text'), type_text)),
+                  then=send_files(api, token_text, count_text, ask),
+                  otherwise=send_text(api, token_text, ref_output(input_text, 'Text'), type_text, ask)),
     ]
     return {
         'WFWorkflowActions': actions,
@@ -440,11 +481,16 @@ def build(api):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('--api', default='https://dropit.smart-kits.xyz')
-    ap.add_argument('--out', default='shortcuts/dropit.shortcut')
+    ap.add_argument('--out')
+    ap.add_argument('--ask', action='store_true', help='the second shortcut: asks for a note first and sends it along')
+    ap.add_argument('--unsigned', action='store_true', help='only write the unsigned file, to look at')
     args = ap.parse_args()
+    args.out = args.out or f"shortcuts/{ASK_FILE if args.ask else 'dropit.shortcut'}"
     unsigned = args.out.replace('.shortcut', '.unsigned.shortcut')
     with open(unsigned, 'wb') as f:
-        plistlib.dump(build(args.api.rstrip('/')), f, fmt=plistlib.FMT_BINARY)
+        plistlib.dump(build(args.api.rstrip('/'), args.ask), f, fmt=plistlib.FMT_BINARY)
+    if args.unsigned:
+        return print(unsigned)
     done = subprocess.run(['shortcuts', 'sign', '--mode', 'anyone', '--input', unsigned, '--output', args.out])
     if done.returncode:
         sys.exit(f'signing failed; the unsigned file is at {unsigned}')

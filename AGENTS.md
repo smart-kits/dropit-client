@@ -78,9 +78,22 @@ If the user wants to receive on this machine too:
 dropit watch ~/dropit              # Ctrl-C to stop; the item above appears as a .md file
 ```
 
-To keep `watch` running at login, use the launch agent (macOS) or user service (Linux) in
+If the user wants an AI agent to process what they send from their phone (Claude Code, signed in on this machine): show them what
+`dropit watch --agent` prints first, and let 👤 the user say which devices may set it off. Then, without a terminal:
+
+```bash
+dropit watch --agent --allow "<device name>" --yes   # runs in the background from now on; dropit watch --off undoes it
+```
+
+Never pass `--allow all`, and never answer the question for the user: whoever can send from an allowed device can make their agent run.
+
+To keep `watch` running at login without an agent, use the launch agent (macOS) or user service (Linux) in
 [cli/README.md](./cli/README.md#keep-it-running) — replace its paths with the output of
 `command -v dropit` and `dirname "$(command -v node)"`.
+
+**Reading what arrived from inside an AI app** (Claude Code, Claude desktop, Codex and ChatGPT desktop, Antigravity, Cursor): with the
+user's agreement, `dropit mcp install --yes`; name apps to set up only those. `--yes` never turns on automatic processing. It prints what it changed. Tell the user to restart those apps.
+If this machine isn't paired yet, pair it first as above. `dropit mcp remove` undoes it.
 
 **Optional integrations**: Raycast, the macOS Services menu and Alfred are described in
 [cli/README.md](./cli/README.md#from-anywhere-on-your-mac). Raycast only needs 👤 the user to add the
@@ -127,8 +140,8 @@ rm ~/.local/bin/dropit && rm -rf ~/.dropit-client ~/.config/dropit   # remove
 | Output | Meaning | Fix |
 |---|---|---|
 | `Not paired yet` | No token yet | `dropit pair` / `dropit pair <code>` |
-| `Invalid token` · `This device was removed` | Token invalid or device revoked | Get a new code, `dropit pair <code>` |
-| `Invalid pairing code` · `Pairing code expired` | Wrong or expired code | Ask for a fresh code (valid 5 min) |
+| `This device is no longer signed in` · `This device was removed` | Token invalid or device revoked | Get a new code, `dropit pair <code>` |
+| `This pairing code is invalid or already used…` · `Pairing code expired` | Wrong, used or expired code | Ask the user to check the device list on the device that showed the code (an unknown device there: `dropit revoke <id> --not-mine`), then for a fresh code (valid 5 min) |
 | `Device limit reached` | Device limit reached | `dropit devices`, then `dropit revoke <id>` an unused one |
 | `Network unavailable (tried N addresses)` | No service address reachable | Check the network / proxy |
 | `Node < 22 …` | No global WebSocket | Upgrade Node.js for real-time `watch` |
@@ -144,6 +157,6 @@ Messages are shown in English unless `LANG` (or `DROPIT_LANG`) is Chinese. For p
 - **Docs come in pairs:** every `README.md` (English) has a `README.zh-CN.md` twin. Change both.
 - **No backend details.** Don't add infrastructure names, internal design references or server
   internals to docs or comments. Clients talk to the API; that's all they need to know.
-- **No build step, no dependencies.** Keep the CLI a single file and the extension loadable as-is.
+- **No build step, no dependencies.** Keep the CLI a single file and the browser extension loadable as-is. `raycast/` is the one exception: Raycast's store builds it with `ray`, and it depends on `@raycast/api` only.
 - **Interface text is bilingual.** Strings live in `T` (CLI) and `extension/i18n.js` (+ `_locales/` for the manifest), each with `en` and `zh`. Add every new string to both.
-- **Test before pushing:** `node test/i18n.test.mjs`, `node test/extension.test.mjs`, `node test/cli-render.test.mjs`, `node test/cli-logic.test.mjs` and `node --check cli/dropit`. If `mobile/` changed: `cd mobile && ./gradlew :shared:jvmTest :shared:iosSimulatorArm64Test :androidApp:testSiteDebugUnitTest` (the iOS tests need Xcode; `test/vectors/` is read by both the extension tests and these).
+- **Test before pushing:** `node test/i18n.test.mjs`, `node test/extension.test.mjs`, `node test/cli-render.test.mjs`, `node test/cli-logic.test.mjs`, `node test/mcp.test.mjs` and `node --check cli/dropit`. The blocks between `// …:begin` and `// …:end` lines (`shared/`) are the same in every file that has them: change all copies together. If `raycast/` changed: `npm ci` in it, then `node test/raycast.test.mjs`. If `mobile/` changed: `cd mobile && ./gradlew :shared:jvmTest :shared:iosSimulatorArm64Test :androidApp:testSiteDebugUnitTest` (the iOS tests need Xcode; `test/vectors/` is read by both the extension tests and these).

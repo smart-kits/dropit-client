@@ -4,6 +4,7 @@
 
 **在一台设备上投出去，其他每台设备上都已经在等你。**
 
+不用连同一个网络，接收的设备也不用提前打开。
 手机上的一个链接、浏览器里的一段话、终端里的一个文件：一下投进去，几秒后它就在 Obsidian 里、
 电脑的某个文件夹里、任何一个浏览器里。不用翻聊天记录，不用选「发给谁」—— 只在你自己的设备之间。
 
@@ -21,6 +22,8 @@
 | **Chrome · Edge** | 扩展 | 点图标按<kbd>回车</kbd>，投这个页面连同标题；<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> 投选中的文字；右键图片投文件本身；截图直接粘贴 | [extension/](./extension/README.zh-CN.md) |
 | **Obsidian**（桌面、移动） | 插件 | 投来的一切都成为笔记 —— 有标题、图片嵌在里面、出处带链接；右键把笔记和文件发出去 | [dropit-obsidian](https://github.com/smart-kits/dropit-obsidian/blob/main/README.zh-CN.md) |
 | **终端**（macOS、Linux） | `dropit` | `pbpaste \| dropit send`、`dropit send -f report.pdf`；`dropit watch` 让一个文件夹自己长出内容；还能接 Raycast、Alfred、服务菜单 | [cli/](./cli/README.zh-CN.md) |
+| **Raycast**（macOS） | 扩展 | 一个快捷键发剪贴板、选中的内容或几个文件；查看其他设备发来的内容 | [raycast/](./raycast/README.zh-CN.md) |
+| **Claude · Codex · Antigravity** | 插件，或 `dropit mcp install` | 「看一下我刚从手机发来的截图」「把做好的 PDF 发到我手机」 | [plugin/](./plugin/README.zh-CN.md) |
 | **任何浏览器** | 网页收件箱 [dropit.smart-kits.xyz](https://dropit.smart-kits.xyz) | 不用安装：打字、粘贴、把文件拖进来；查看和下载收到的东西；添加和移除设备 | [见下文](#网页收件箱) |
 
 在任何设备上打开 [dropit.smart-kits.xyz](https://dropit.smart-kits.xyz)，它会推荐适合这台设备的客户端，
@@ -37,7 +40,9 @@
 | **Chrome · Edge 扩展** | ✓ | ✓（打开弹窗或点「刷新」时取；没有通知） | 弹窗里一份列表：复制 · 打开 · 下载 |
 | **Obsidian** | ✓（右键） | ✓ | 一篇笔记，有标题，图片嵌在里面 |
 | **终端** | ✓ | ✓ | 一个文件夹（`dropit watch`） |
-| **网页收件箱** | ✓ | ✓（点「拉取新内容」） | 网页上 |
+| **Raycast** | ✓ | ✓（打开列表或按 <kbd>⌘</kbd><kbd>R</kbd> 时取） | Raycast 里的一份列表 |
+| **AI 应用**（插件、`dropit mcp`） | ✓（你提出要求时） | ✓（你提出要求时） | 对话里；文件在 `Downloads/dropit` |
+| **网页收件箱** | ✓ | ✓（页面打开时自动取） | 网页上 |
 | **书签小工具** | ✓ | — | — |
 
 ### 怎么搭配
@@ -56,6 +61,7 @@
 - **工位上**，浏览器里一段话：选中，<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>。手机上收到这段话，还附着原网页的链接。
 - **一张等会儿要在手机上用的截图**：<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>、<kbd>⌘</kbd><kbd>V</kbd>、<kbd>回车</kbd>。
 - **借来的电脑**：打开网页收件箱，用配对码加入，把文件拖进去，退出 —— 这台设备立刻从你的账号里消失。
+- **不在电脑旁**：从手机投一份 PDF，写上「把里面的日期列出来」；家里电脑上你自己的 AI agent 读完，结果保存在那台电脑上，也可以设置为发回手机（[一条命令设置](./cli/README.zh-CN.md#用-ai-agent-处理投来的内容)）。
 - **一个要跑很久的构建**：`make && dropit send "构建完成 ✅"`，手机会告诉你。
 
 ## 网页收件箱
@@ -76,12 +82,13 @@
 
 - 每次投递都是一封带邮戳的信：日期、时间、从哪儿来。链接显示标题和简介；选中的文字和图片显示「来自 页面 ↗」。
   每封信上有「复制」「下载」，还写着还能保留多久。
-- 这个页面不实时监听：点「拉取新内容」取新的；「重新拉取…」可以拉回全部、最近 N 条或最近 N 天。
+- 页面打开时，新内容会自己出现；点「拉取新内容」可以马上取。「重新拉取…」可以拉回全部、最近 N 条或最近 N 天。
 
 **设备**
 
 - 「生成配对码」给出 6 位配对码和二维码（已经帮你复制好）。用手机相机扫，或者在另一台设备上输入；新设备加入后页面会自己发现。
-- 账号里的每台设备、最近一次在线时间，点「吊销」立刻移除。
+- 账号里的每台设备、最近一次在线时间。点铅笔图标可以改名，点「移除」立刻移除。
+- 页面最下面的「删除账号」会删掉账号和里面还保留的全部内容。
 - 你的套餐和用了多少空间，以及免费版和付费版的对照。
 - 「生成 bookmarklet」给你一个书签：在任何浏览器里点它，就投当前页面或选中的文字，什么都不用装。
   每个 bookmarklet 都是单独的一台只能投递的设备。
@@ -123,12 +130,12 @@ Ask me before creating an account, and never show or commit my token.
 - **不丢一条，也不重复。** 接收端只在内容安全写好之后才往前走：崩溃最多重复一条，绝不会漏一条。
   一分钟内紧挨着投两次同样的东西（手滑连点、重试），只存一份。
 - **每台设备各管各的。** 每台单独加入、单独移除。只能投递的设备 —— iPhone 快捷指令、bookmarklet —— 读不到你投过的任何东西。
-- **小而开放。** 终端客户端只是一个 Node.js 文件；扩展直接加载就能用；没有构建步骤，没有依赖。
+- **小而开放。** 终端客户端只是一个 Node.js 文件；浏览器扩展直接加载就能用；两者都没有构建步骤，也没有依赖。
 
 ## 安全与隐私
 
 - 每台设备的钥匙只存在那台设备上 —— 终端：`~/.config/dropit/config.json`（只有你能读）；
-  扩展：浏览器的扩展本地存储；Obsidian：插件的 `data.json`；网页收件箱：浏览器的本地存储。
+  扩展：浏览器的扩展本地存储；Obsidian：应用在这台设备上的本地存储，不在 vault 内；网页收件箱：浏览器的本地存储。
 - 钥匙分两种：**完整权限**（能投、能收、能添加设备）和**只能投递**。iPhone 快捷指令和 bookmarklet 是只能投递的，
   就算泄露也读不到你的内容。浏览器扩展不管是创建账号还是用配对码加入，拿的都是完整权限的钥匙：能把你的其他设备加进来、列出它们投来的内容，
   泄露了也能读到你的内容，所以在不是你自己的电脑上用完记得退出。钥匙只存在扩展自己的本地存储里，不随浏览器同步。
@@ -155,7 +162,7 @@ issue 是公开的 —— 千万别贴钥匙（`dk_…`）。账号相关、不�
   git config core.hooksPath .githooks
   ```
 
-- 推送前跑测试（没有依赖）：`node test/i18n.test.mjs`、`node test/extension.test.mjs`、`node test/cli-render.test.mjs`、`node test/cli-logic.test.mjs`。
+- 推送前跑测试（没有依赖）：`node test/i18n.test.mjs`、`node test/extension.test.mjs`、`node test/cli-render.test.mjs`、`node test/cli-logic.test.mjs`、`node test/mcp.test.mjs`；改了 `raycast/`，先在里面 `npm ci`，再跑 `node test/raycast.test.mjs`。
 - 每条界面文案都在英文和中文两张表里；两边都要加，不然测试会失败。
 - 提交信息用英文。文档成对：`README.md`（英文）和 `README.zh-CN.md`（简体中文）—— 两份都要改。
 

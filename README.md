@@ -4,6 +4,7 @@
 
 **Send it on one device. It's waiting on all the others.**
 
+Your devices don't need the same network, and the other one doesn't have to be on.
 A link from your phone, a paragraph from your browser, a file from your terminal: one move drops it in,
 and a few seconds later it's in Obsidian, in a folder on your computer, or in any browser.
 No chat to scroll, no "send to" to pick — just your own devices.
@@ -22,6 +23,8 @@ This repository holds the open-source clients. The Obsidian plugin has its own:
 | **Chrome · Edge** | The extension | Click the icon and <kbd>Enter</kbd> sends the page with its title; <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> sends the selection; right-click an image to send the file; paste a screenshot | [extension/](./extension/) |
 | **Obsidian** (desktop, mobile) | The plugin | Everything you send arrives as a note — titled, images embedded, sources linked; right-click to send notes and files out | [dropit-obsidian](https://github.com/smart-kits/dropit-obsidian) |
 | **Terminal** (macOS, Linux) | `dropit` | `pbpaste \| dropit send`, `dropit send -f report.pdf`; `dropit watch` fills a folder; Raycast, Alfred and the Services menu on top | [cli/](./cli/) |
+| **Raycast** (macOS) | The extension | Send the clipboard, the selection or a few files with a hotkey; see what your other devices sent | [raycast/](./raycast/) |
+| **Claude · Codex · Antigravity** | A plugin, or `dropit mcp install` | “Look at the screenshot I just sent from my phone”; “send the finished PDF to my phone” | [plugin/](./plugin/) |
 | **Any browser** | The web inbox at [dropit.smart-kits.xyz](https://dropit.smart-kits.xyz) | Nothing to install: type, paste or drag files in; read and download what arrived; add and remove devices | [below](#the-web-inbox) |
 
 Open [dropit.smart-kits.xyz](https://dropit.smart-kits.xyz) on any device: it recommends the client that fits
@@ -38,7 +41,9 @@ One account, every device on it. Some clients only send; know which before you p
 | **Chrome · Edge extension** | ✓ | ✓ (when you open it or press *Refresh*; no notifications) | A list in the popup: copy · open · download |
 | **Obsidian** | ✓ (right-click) | ✓ | A note, titled, images embedded |
 | **Terminal** | ✓ | ✓ | A folder (`dropit watch`) |
-| **Web inbox** | ✓ | ✓ (press *Pull new items*) | The page |
+| **Raycast** | ✓ | ✓ (when you open the list or press <kbd>⌘</kbd><kbd>R</kbd>) | A list in Raycast |
+| **AI apps** (plugin, `dropit mcp`) | ✓ (when you ask) | ✓ (when you ask) | In the conversation; files in `Downloads/dropit` |
+| **Web inbox** | ✓ | ✓ (by itself while the page is open) | The page |
 | **Bookmarklet** | ✓ | — | — |
 
 ### Which to use
@@ -60,6 +65,8 @@ Add each device with a pairing code (*Start in three steps*, below): create the 
   the paragraph with a link back to the page.
 - **A screenshot you'll need on your phone**: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>, <kbd>⌘</kbd><kbd>V</kbd>, <kbd>Enter</kbd>.
 - **A borrowed computer**: open the web inbox, join with a code, drag the files in, sign out — the device is gone from your account.
+- **Away from your computer**: send "Pull the dates out of this" with a PDF from your phone; your own AI agent at home reads it, and the result is waiting there, or is sent back to your phone if you turn that on
+  ([set it up](./cli/README.md#let-an-ai-agent-process-what-you-send) with one command).
 - **A long build**: `make && dropit send "build done ✅"`, and your phone tells you.
 
 ## The web inbox
@@ -80,14 +87,15 @@ Add each device with a pairing code (*Start in three steps*, below): create the 
 
 - Every delivery is a letter with a postmark: the date, the time and where it came from. Links show their title and
   summary; selections and images show *From page ↗*. *Copy* and *Download* are on each letter, with how long it's kept.
-- The page doesn't listen live: press *Pull new items* to fetch what's new. *Pull again…* fetches everything,
+- While the page is open, new items show up by themselves; *Pull new items* fetches them at once. *Pull again…* fetches everything,
   the last N items or the last N days.
 
 **Devices**
 
 - *Show pairing code* gives a 6-character code and a QR code (also copied for you). Scan it with a phone camera,
   or type it on the other device; the page notices when it has joined.
-- Every device on your account, when it was last seen, and *Revoke* to remove one at once.
+- Every device on your account and when it was last seen. The pencil renames one; *Remove* takes one off at once.
+- *Delete this account*, at the bottom of the page, deletes the account and everything it still holds.
 - Your plan and space used, and the free and paid plans side by side.
 - *Create bookmarklet* gives a bookmark that sends the current page, or the selected text, from any browser
   without installing anything. Each bookmarklet is a device of its own, with a send-only key.
@@ -133,12 +141,12 @@ that need your hands (loading the browser extension, adding the iPhone shortcut)
   never a gap. The same thing sent twice in a row within a minute (a double tap, a retry) is kept once.
 - **Every device on its own.** Each is joined separately and can be removed separately. Send-only devices — the iPhone shortcut
   and bookmarklets — can't read anything you've sent.
-- **Small and open.** The terminal client is one Node.js file; the extension loads as it is; no build step, no dependencies.
+- **Small and open.** The terminal client is one Node.js file; the browser extension loads as it is; neither has a build step or dependencies.
 
 ## Security & privacy
 
 - Each device's key stays on that device — terminal: `~/.config/dropit/config.json` (readable only by you);
-  extension: the browser's local extension storage; Obsidian: the plugin's `data.json`; web inbox: the browser's local storage.
+  extension: the browser's local extension storage; Obsidian: the app's local storage on that device, outside the vault; web inbox: the browser's local storage.
 - Keys come in two kinds: **full** (send, receive, add devices) and **send-only**. The iPhone shortcut and bookmarklets
   are send-only, so a leaked key can't read your items. The browser extension holds a full key, whether it created the account or
   joined with a code: it can add your other devices and list what they sent, and a leaked one could read your items, so sign
@@ -169,7 +177,7 @@ Issues are public — never paste a key (`dk_…`). For questions about your acc
   ```
 
 - Run the tests before you push (no dependencies): `node test/i18n.test.mjs`, `node test/extension.test.mjs`,
-  `node test/cli-render.test.mjs`, `node test/cli-logic.test.mjs`.
+  `node test/cli-render.test.mjs`, `node test/cli-logic.test.mjs`, `node test/mcp.test.mjs`; for `raycast/`, `npm ci` there first, then `node test/raycast.test.mjs`.
 - Every interface string lives in an English and a Chinese table; add both, or the test fails.
 - Commit messages are in English. Docs come in pairs: `README.md` (English) and `README.zh-CN.md` (简体中文) — update both.
 
