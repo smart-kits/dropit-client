@@ -80,6 +80,12 @@ class ApiTest {
         assertEquals("/v1/ingest/file?source=android&name=a.png&once=j1-0", Requests.ingestFile("a.png", "image/png", null, null, once = "j1-0").target)
     }
 
+    @Test fun `the sum of a file goes in a header, beside the note, and only when there is one`() {
+        assertEquals(listOf("x-dropit-sum" to "lZXJ35AHUUjrBoYDZd8zWA"), Requests.ingestFile("a.png", "image/png", null, null, sum = "lZXJ35AHUUjrBoYDZd8zWA").headers)
+        assertEquals(listOf("x-dropit-note", "x-dropit-sum"), Requests.ingestFile("a.png", "image/png", null, null, note = "hi", sum = "lZXJ35AHUUjrBoYDZd8zWA").headers.map { it.first })
+        assertEquals(emptyList(), Requests.ingestFile("a.png", "image/png", null, null).headers)
+    }
+
     @Test fun `U-T27 sending again names the item and the devices and is safe to repeat`() {
         val spec = Requests.resend(12, listOf("d_a"))
         assertEquals("POST", spec.method)
@@ -105,6 +111,18 @@ class ApiTest {
         assertEquals("errors.ITEM_EXPIRED", errorMessage("ITEM_EXPIRED", JsonObject(emptyMap()), 410).key)
         assertTrue(Strings.EN.render(gone).isNotBlank() && Strings.ZH.render(gone) != gone.key)
         assertEquals(Failure.OTHER, ApiError(400, "TARGET_UNAVAILABLE", JsonObject(emptyMap())).failure)
+    }
+
+    @Test fun `a device that is not yours is removed together with any pairing code still valid`() {
+        assertEquals("/v1/devices/d_1", Requests.revoke("d_1").path)
+        assertEquals("/v1/devices/d_1?revoke_codes=1", Requests.revoke("d_1", notMine = true).path)
+        assertEquals("DELETE", Requests.revoke("d_1", notMine = true).method)
+        val named = Requests.rename("d_1", "Kitchen")
+        assertEquals("PUT /v1/devices/d_1/name", "${named.method} ${named.path}")
+        assertEquals("{\"name\":\"Kitchen\"}", named.body.toString())
+        val gone = Requests.deleteAccount()
+        assertEquals("POST /v1/account/delete", "${gone.method} ${gone.path}")
+        assertEquals("{\"confirm\":\"delete\"}", gone.body.toString())
     }
 
     @Test fun `no empty meta is sent`() {
@@ -185,7 +203,7 @@ class ApiTest {
 
     @Test fun `U-T1 U-T3 every sentence exists in both languages`() {
         assertEquals(Strings.EN.keys, Strings.ZH.keys)
-        for (m in listOf(Message("tooLarge", listOf("5 MB")), Message("rateDay", listOf("08:00")), Message("rateDayUploads", listOf("08:00")), Message("rateDayDownloads", listOf("08:00")), Message("signupLimitedAt", listOf("08:00", "5")), Message("offlineSlow"), Message("offlineConnect"), Message("offlineDns"), Message("errors.PAIRING_LIMITED"), Message("offline"))) {
+        for (m in listOf(Message("tooLarge", listOf("5 MB")), Message("rateDay", listOf("08:00")), Message("rateDayUploads", listOf("08:00")), Message("rateDayDownloads", listOf("08:00")), Message("rateDayPairings", listOf("08:00")), Message("rateDayRenames"), Message("errors.SUBSCRIPTION_ACTIVE"), Message("signupLimitedAt", listOf("08:00", "5")), Message("offlineSlow"), Message("offlineConnect"), Message("offlineDns"), Message("errors.PAIRING_LIMITED"), Message("offline"))) {
             for (s in listOf(Strings.EN, Strings.ZH)) {
                 val text = s.render(m)
                 assertFalse(text == m.key, "missing ${m.key}")

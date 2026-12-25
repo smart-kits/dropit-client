@@ -1,5 +1,6 @@
 package xyz.smart_kits.dropit
 
+import xyz.smart_kits.dropit.shared.HOLD_CHOICES
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -30,6 +31,11 @@ class Store(context: Context) : ClientStore {
     var previousToken: String?
         get() = prefs.getString(PREVIOUS, null)?.let(Vault::open)
         set(v) = prefs.edit().putString(PREVIOUS, v?.let(Vault::seal)).apply()
+
+    /** The account this phone is on, or was on last: kept through signing out, so the next join can tell whether it is the same one */
+    var userId: String?
+        get() = prefs.getString(USER_ID, null)
+        set(v) = prefs.edit().putString(USER_ID, v).apply()
 
     var deviceId: String?
         get() = prefs.getString(DEVICE_ID, null)
@@ -92,6 +98,11 @@ class Store(context: Context) : ClientStore {
     var updateAt: Long
         get() = prefs.getLong(UPDATE_AT, 0)
         set(v) = prefs.edit().putLong(UPDATE_AT, v).apply()
+
+    /** The version "Later" was said to, and when */
+    val updateLaterCode: Int get() = prefs.getInt("update_later_code", 0)
+    val updateLaterAt: Long get() = prefs.getLong("update_later_at", 0)
+    fun updateLater(versionCode: Int, at: Long) = prefs.edit().putInt("update_later_code", versionCode).putLong("update_later_at", at).apply()
 
     /** Whether the "Send clipboard" tile is in quick settings (the tile says so when added or shown) */
     var tileAdded: Boolean
@@ -161,10 +172,15 @@ class Store(context: Context) : ClientStore {
         }
     }
 
-    /** The floating button (an experiment, only in builds that have it): off unless the person turns it on */
+    /** The floating button (only in builds that have it): off unless the person turns it on */
     var overlayBall: Boolean
         get() = prefs.getBoolean(OVERLAY_BALL, false)
         set(v) = prefs.edit().putBoolean(OVERLAY_BALL, v).apply()
+
+    /** Where the person dragged it to; null: where it starts */
+    var overlayBallAt: Pair<Int, Int>?
+        get() = if (prefs.contains(OVERLAY_BALL_X)) prefs.getInt(OVERLAY_BALL_X, 0) to prefs.getInt(OVERLAY_BALL_Y, 0) else null
+        set(v) { if (v != null) prefs.edit().putInt(OVERLAY_BALL_X, v.first).putInt(OVERLAY_BALL_Y, v.second).apply() }
 
     /**
      * Who a send goes to when nothing is chosen: device ids, empty = everyone (so a device that joins later is included). Kept on this
@@ -173,6 +189,21 @@ class Store(context: Context) : ClientStore {
     var defaultTo: List<String>
         get() = prefs.getString(DEFAULT_TO, null)?.split(',')?.filter { it.isNotBlank() }.orEmpty()
         set(v) = prefs.edit().putString(DEFAULT_TO, v.distinct().joinToString(",")).apply()
+
+    /** How long something shared stays before it goes, in seconds (see Hold): time to write a note beside it, or to take it back */
+    var holdSeconds: Int
+        get() = prefs.getInt(HOLD_S, HOLD_CHOICES.first()).takeIf { it in HOLD_CHOICES } ?: HOLD_CHOICES.first()
+        set(v) = prefs.edit().putInt(HOLD_S, v).apply()
+
+    /** The wait before a drop was shown without the overlay permission at least once: what that permission is for is said then, not before */
+    var askedFromNote: Boolean
+        get() = prefs.getBoolean(ASKED_NOTE, false)
+        set(v) = prefs.edit().putBoolean(ASKED_NOTE, v).apply()
+
+    /** The notes written before, newest first, to be used again with one tap. The person's own words: they stay when the account changes */
+    var notesBefore: List<String>
+        get() = prefs.getString(NOTES_BEFORE, null)?.let { runCatching { kotlinx.serialization.json.Json.decodeFromString<List<String>>(it) }.getOrNull() }.orEmpty()
+        set(v) = prefs.edit().putString(NOTES_BEFORE, kotlinx.serialization.json.Json.encodeToString(v)).apply()
 
     /** The devices as last listed by the service, so the panel has something to show before (or without) an answer */
     var peersJson: String?
@@ -219,8 +250,18 @@ class Store(context: Context) : ClientStore {
     override suspend fun endpoints(): List<String>? = prefs.getString(ENDPOINTS, null)?.split('\n')?.filter { it.isNotBlank() }
     override suspend fun setEndpoints(list: List<String>) { prefs.edit().putString(ENDPOINTS, list.joinToString("\n")).apply() }
 
+    override suspend fun missed(): String? = prefs.getString(MISSED, null)
+    override suspend fun setMissed(list: String?) { prefs.edit().putString(MISSED, list).apply() }
+
     /** The sentence's key for why this phone was signed out from outside; null when it left by itself or was never joined */
     val lostKey: String? get() = prefs.getString(LOST, null)
+
+    private val takenOff = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 1)
+    /** The moment this phone finds out that it was signed out from outside: the sentence's key. Nobody listening then is no loss, [lostKey] keeps it */
+    val lost: kotlinx.coroutines.flow.SharedFlow<String> get() = takenOff
+
+    /** The person is leaving the account or deleting it: the service refusing the key meanwhile is what they asked for, not something to tell them */
+    @Volatile var leaving = false
 
     fun signedIn(token: String, deviceId: String) {
         forgetMomentState()
@@ -232,17 +273,21 @@ class Store(context: Context) : ClientStore {
      * knows exactly which device this was and lets the new join take its place instead of using another slot.
      */
     fun forget(lostKey: String? = null) {
+        val why = lostKey.takeIf { !leaving }
         val old = tokenNow()
         forgetMomentState()
         prefs.edit().remove(TOKEN).remove(DEVICE_ID).remove(ME).remove(CURSOR).remove("auto_save_fails").remove(PUSH_TOKEN).remove(RECEIVE_STATE).remove(DOWNLOAD_LIMIT_UNTIL).remove(DEFAULT_TO).remove(PEERS).remove(TARGETS_NOTE).apply()
         // Taken off by another device (or the service no longer knows this phone): said on the join page that follows
-        if (lostKey != null) prefs.edit().putString(LOST, lostKey).apply()
+        // (An answer to an earlier request, when the key is gone already, is no news)
+        if (why != null) { if (old != null) prefs.edit().putString(LOST, why).apply() } else prefs.edit().remove(LOST).apply()
         if (old != null) previousToken = old
+        if (why != null && old != null) takenOff.tryEmit(why)
     }
 
     private companion object {
         const val TOKEN = "token"
         const val PREVIOUS = "previous_token"
+        const val USER_ID = "user_id"
         const val LOST = "lost_key"
         const val DEVICE_ID = "device_id"
         const val CLIP_SEEN = "clip_seen"
@@ -253,6 +298,7 @@ class Store(context: Context) : ClientStore {
         const val PLANS = "plans"
         const val PLANS_AT = "plans_at"
         const val ENDPOINTS = "endpoints"
+        const val MISSED = "missed"
         const val RECEIVE_ON = "receive_on"
         const val RECEIVE_STATE = "receive_state"
         const val CURSOR = "cursor"
@@ -267,8 +313,13 @@ class Store(context: Context) : ClientStore {
         const val PROBE_NET = "probe_net"
         const val TILE_LATEST_ADDED = "tile_latest_added"
         const val OVERLAY_BALL = "overlay_ball"
+        const val OVERLAY_BALL_X = "overlay_ball_x"
+        const val OVERLAY_BALL_Y = "overlay_ball_y"
         const val DEFAULT_TO = "default_to"
         const val PEERS = "peers"
+        const val NOTES_BEFORE = "ask_words"
+        const val ASKED_NOTE = "asked_from_note"
+        const val HOLD_S = "hold_seconds"
         const val TARGETS_NOTE = "targets_note"
         const val AUTO_CLIP = "auto_clip"
         const val REPULL_AT = "repull_at"

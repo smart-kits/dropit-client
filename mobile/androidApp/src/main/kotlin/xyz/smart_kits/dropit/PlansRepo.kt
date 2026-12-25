@@ -36,7 +36,9 @@ class PlansRepo(private val store: Store, private val client: DropitClient, priv
 
     /** Ask the service unless what is kept is fresh (or [force]). Never throws: a service that can't be reached leaves what is drawn as it is */
     suspend fun refresh(force: Boolean = false) {
-        if (!force && store.plansJson != null && now() - store.plansAt < Plans.FRESH_MS) return
+        // "Nothing is on sale" may be a moment's trouble with the prices: asked again soon, not in an hour
+        val keep = if (catalog.value?.canBuy == false) Plans.CLOSED_MS else Plans.FRESH_MS
+        if (!force && store.plansJson != null && now() - store.plansAt < keep) return
         try {
             val data = client.send(Requests.plans()).data
             val parsed = Catalog.from(data) ?: return

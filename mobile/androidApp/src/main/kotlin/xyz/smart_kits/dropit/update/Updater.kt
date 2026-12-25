@@ -18,6 +18,7 @@ import xyz.smart_kits.dropit.shared.UpdateInfo
 import xyz.smart_kits.dropit.shared.UpdateVerdict
 import xyz.smart_kits.dropit.shared.dueForCheck
 import xyz.smart_kits.dropit.shared.parseUpdate
+import xyz.smart_kits.dropit.shared.putOff
 import xyz.smart_kits.dropit.shared.sameHash
 import xyz.smart_kits.dropit.shared.updateFor
 import java.io.File
@@ -58,10 +59,16 @@ class Updater(private val context: Context, private val store: Store) {
     val state: StateFlow<UpdateUi> get() = _state
     private val lock = Mutex()
 
-    /** The version whose dialog was closed with "Later": not shown again until the app starts anew. A required update cannot be closed. */
-    private val _dismissed = MutableStateFlow(0)
+    /** The version whose dialog was closed with "Later" (0: none): offered again a day later. A required update cannot be closed. */
+    private val _dismissed = MutableStateFlow(laterNow())
     val dismissed: StateFlow<Int> get() = _dismissed
-    fun dismiss(versionCode: Int) { _dismissed.value = versionCode }
+    fun dismiss(versionCode: Int) {
+        store.updateLater(versionCode, System.currentTimeMillis())
+        _dismissed.value = versionCode
+    }
+    private fun laterNow(): Int = store.updateLaterCode.takeIf { putOff(it, it, store.updateLaterAt, System.currentTimeMillis()) } ?: 0
+    /** When the file was last asked for by itself, whether or not that worked: without a network, not again on every return to the app */
+    private var triedAt = 0L
 
     private val bases = BuildConfig.ENDPOINTS.split(',').map { it.trim() }.filter { it.isNotEmpty() }
     private val dir get() = File(context.cacheDir, "updates")
@@ -84,13 +91,26 @@ class Updater(private val context: Context, private val store: Store) {
     }
 
     /**
-     * Read the version file, at most once a day unless [asked]. A build that must update shows that straight away
+     * The app came to the front. This, not the start of the process, is when to look: a process that keeps a connection for receiving
+     * lives for days, and opening the app then starts nothing anew.
+     */
+    suspend fun onFront() {
+        if (!enabled) return
+        _dismissed.value = laterNow()
+        check()
+    }
+
+    /**
+     * Read the version file, at most once an hour unless [asked]. A build that must update shows that straight away
      * from what was read last, even offline. Returns false when the file could not be read.
      */
     suspend fun check(asked: Boolean = false): Boolean {
         if (!enabled) return true
-        if (!dueForCheck(store.updateAt, System.currentTimeMillis(), asked)) return true
         return lock.withLock {
+            val now = System.currentTimeMillis()
+            if (!dueForCheck(store.updateAt, now, asked)) return@withLock true
+            if (!asked && now - triedAt in 0 until RETRY_MS) return@withLock false
+            triedAt = now
             val text = withContext(Dispatchers.IO) { bases.firstNotNullOfOrNull { fetch(it + UPDATE_PATH) } } ?: return@withLock false
             val info = bases.firstNotNullOfOrNull { parseUpdate(text, it) } ?: return@withLock false
             store.updateJson = text
@@ -168,23 +188,43 @@ class Updater(private val context: Context, private val store: Store) {
         return md.digest().joinToString("") { "%02x".format(it) }
     }
 
+    /** Install was tapped and the system's page for allowing it was opened: it goes on when the person is back (see [resumeInstall]) */
+    private var allowing = false
+
+    /** Back on dropit: the install that waited for the system's permission goes on, if it was given. Asked once, whatever the answer was */
+    fun resumeInstall(from: Context) {
+        if (!allowing) return
+        allowing = false
+        if (context.packageManager.canRequestPackageInstalls()) install(from)
+    }
+
     /**
      * Hand the checked file to the system's installer. False when this app is not yet allowed to install:
-     * the system's page for that opens, and the person taps Install again when back.
+     * the system's page for that opens, and the install goes on when the person is back.
+     * [from] is the screen it is asked from: that page as a task of its own would only bring up a Settings page left open before (see Overlay.permissionIntent).
      */
-    fun install(): Boolean {
+    fun install(from: Context): Boolean {
         val ready = _state.value as? UpdateUi.Ready ?: return false
         // The file may be gone (the system cleared the cache): say so and let it be fetched again
         if (!ready.file.exists()) { _state.value = UpdateUi.Failed(ready.info, ready.must, Why.NETWORK); return false }
         if (!context.packageManager.canRequestPackageInstalls()) {
-            context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            allowing = true
+            runCatching { from.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))) }
             return false
         }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", ready.file)
-        context.startActivity(
-            Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
-        return true
+        // Only the installer answers to this one. "View" is also answered by every app that takes files, dropit among them, and the system would
+        // ask which to open it with
+        @Suppress("DEPRECATION")
+        val installer = Intent(Intent.ACTION_INSTALL_PACKAGE).setData(uri)
+        val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+        return listOf(installer, view).any { i ->
+            runCatching { context.startActivity(i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+        }
+    }
+
+    private companion object {
+        /** After a try that failed, not again by itself for this long */
+        const val RETRY_MS = 60_000L
     }
 }

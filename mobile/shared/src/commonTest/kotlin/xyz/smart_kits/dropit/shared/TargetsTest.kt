@@ -23,11 +23,16 @@ class TargetsTest {
 
     // ---- the devices ----
 
+    @Test fun aConnectedAppHoldsNoPlace() {
+        val data = Json.parseToJsonElement("""{"devices":[{"device_id":"d_a","name":"Mac","scope":"full"},{"device_id":"d_c","name":"ChatGPT","scope":"ingest_only","type":"ai","app":"chatgpt"}]}""").jsonObject
+        assertEquals(listOf("d_a"), placesOf(peersFrom(data)).map { it.id })
+    }
+
     @Test fun `U-T1 the devices come out of the service's list`() {
         val data = Json.parseToJsonElement(
-            """{"devices":[{"device_id":"d_a","name":"Mac","scope":"full","last_seen_at":5,"cursor":7},{"device_id":"d_b","name":"Shortcut","scope":"ingest_only"},{"name":"no id"},"junk"]}""",
+            """{"devices":[{"device_id":"d_a","name":"Mac","scope":"full","last_seen_at":5,"cursor":7},{"device_id":"d_b","name":"Shortcut","scope":"ingest_only"},{"device_id":"d_c","name":"ChatGPT","scope":"ingest_only","type":"ai"},{"name":"no id"},"junk"]}""",
         ).jsonObject
-        assertEquals(listOf(Peer("d_a", "Mac", "full", 5, 7), Peer("d_b", "Shortcut", "ingest_only", null, null)), peersFrom(data))
+        assertEquals(listOf(Peer("d_a", "Mac", "full", 5, 7), Peer("d_b", "Shortcut", "ingest_only", null, null), Peer("d_c", "ChatGPT", "ingest_only", aiApp = true)), peersFrom(data))
         assertEquals(emptyList(), peersFrom(Json.parseToJsonElement("{}").jsonObject))
     }
 
@@ -58,6 +63,19 @@ class TargetsTest {
     @Test fun `U-T6 what is left being every device there is makes it everyone again so a new device is included`() {
         assertEquals(Reconciled(emptyList(), 1, false), reconcileDefault(listOf("d_mac", "d_gone"), listOf(mac)))
         assertEquals(Reconciled(emptyList(), 0, false), reconcileDefault(listOf("d_mac", "d_web"), listOf(mac, web)))
+    }
+
+    @Test fun `with one other device there is nothing to choose, and a default saved when there were more goes to it`() {
+        assertFalse(canChoose(emptyList()))
+        assertFalse(canChoose(receiversOf(listOf(phone, mac, shortcut), me)))
+        assertTrue(canChoose(receiversOf(all, me)))
+        // saved as "only the Mac", or "only the web", and the other one has left since: everyone, which is the one device there is
+        for (saved in listOf("d_mac", "d_web")) {
+            val left = listOf(mac)
+            val kept = reconcileDefault(listOf(saved), left).ids
+            assertEquals(emptyList(), kept)
+            assertTrue(Pick.forSending(left, kept).isAll)
+        }
     }
 
     @Test fun `U-T7 targets say whether they are everyone and what the request carries`() {

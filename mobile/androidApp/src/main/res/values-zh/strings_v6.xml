@@ -35,6 +35,7 @@
     </plurals>
     <string name="target_sep">、</string>
     <string name="tag_again">再投</string>
+    <string name="tag_ai">AI</string>
     <string name="again">再投</string>
     <string name="action_send_all">这次投给全部</string>
     <string name="target_gone">选的设备已不在这个账号里，默认已改回投给全部。</string>
@@ -79,12 +80,13 @@
     <string name="set_tile_latest">下拉磁贴「取最新」</string>
     <string name="set_tile_send">下拉磁贴「发剪贴板」</string>
     <string name="set_tile_added">已添加</string>
+    <string name="set_tile_where">已添加，排在下拉面板末尾；可在面板的编辑页移到前面</string>
     <string name="set_tile_not_added">未添加 · 点一下添加</string>
     <string name="set_tile_declined">没加上 · 点一下再试</string>
     <string name="set_tile_add">添加</string>
     <string name="tile_manual_latest">下拉控制中心 → 编辑 → 把「取最新」拖进去。</string>
     <string name="set_ball">悬浮球</string>
-    <string name="set_ball_sub">复制后点一下就投 · 仅官网版</string>
+    <string name="set_ball_sub">适合只能复制链接的应用：复制后点一下即投递</string>
     <string name="set_ball_permission">需要允许显示在其他应用上层 · 点开关去授权</string>
     <string name="set_backtap">背部轻敲投递</string>
     <string name="set_backtap_sub">怎么设置</string>
@@ -118,6 +120,7 @@
     </plurals>
     <string name="repull_kept_hint">免费版内容保留 %1$s。升级付费版，手机错过的内容最长可以找回 %2$s。</string>
     <string name="repull_kept_hint_plain">免费版内容保留 %1$s。升级付费版，手机错过的内容可以找回更长的天数。</string>
+    <string name="repull_why_stopped">查看无法调整的原因</string>
     <string name="repull_see_plans">了解付费版</string>
     <string name="repull_go">拉回</string>
     <string name="repull_none">没有更多可以拉回的</string>
@@ -164,7 +167,6 @@
     <string name="card_sending">正在投递</string>
     <string name="card_sending_what">正在投递 %1$s</string>
     <string name="card_progress">%1$d/%2$d</string>
-    <string name="card_done">完成</string>
     <plurals name="card_n_photos">
         <item quantity="other">%1$d 张照片</item>
     </plurals>

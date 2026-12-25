@@ -2,6 +2,7 @@ package xyz.smart_kits.dropit.shared
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
@@ -20,6 +21,8 @@ data class Peer(
     val lastSeenAt: Long? = null,
     /** The last item it has taken in: what an item's "delivered" is read from */
     val cursor: Long? = null,
+    /** ChatGPT, Claude…: connected to the account, no device. It takes nothing in */
+    val aiApp: Boolean = false,
 ) {
     val canReceive: Boolean get() = scope == "full"
 }
@@ -36,11 +39,18 @@ fun peersFrom(data: JsonObject): List<Peer> = (data["devices"] as? JsonArray).or
         scope = o["scope"]?.jsonPrimitive?.contentOrNull ?: "full",
         lastSeenAt = o["last_seen_at"]?.jsonPrimitive?.longOrNull,
         cursor = o["cursor"]?.jsonPrimitive?.longOrNull,
+        aiApp = o["type"]?.jsonPrimitive?.contentOrNull == "ai",
     )
 }
 
 /** The devices something can be sent to: the ones that can receive, other than this one, in the order the service gives them */
 fun receiversOf(peers: List<Peer>, selfId: String?): List<Peer> = peers.filter { it.canReceive && it.id != selfId }
+
+/** The devices that hold a place on the account: a connected AI app holds none */
+fun placesOf(peers: List<Peer>): List<Peer> = peers.filter { !it.aiApp }
+
+/** There is something to choose only when two other devices or more can receive. With one, everything goes to it ([reconcileDefault] sees to that) */
+fun canChoose(receivers: List<Peer>): Boolean = receivers.size >= 2
 
 // ───────────────────────────── what a send goes to by default ─────────────────────────────
 

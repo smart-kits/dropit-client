@@ -142,4 +142,17 @@ class DeviceFullHelpTest {
         assertNull(deviceFullHelp(IllegalStateException("x"), true))
         assertNull(deviceFullHelp(null, true))
     }
+
+    @Test
+    fun anOfferLastsUntilItsEndAndOnlyWhileThereIsSomethingToBuy() {
+        fun catalog(open: Boolean, promo: String) = Catalog.from(kotlinx.serialization.json.Json.parseToJsonElement(
+            """{"payments":{"open":$open},"plans":[{"id":"life","price":{"cents":990}}],"limits":{},"promo":$promo}""",
+        ) as kotlinx.serialization.json.JsonObject)!!
+        val whole = """{"id":"spring","until":2000,"text":{"en":"a","zh":"b"}}"""
+        assertEquals("b", catalog(true, whole).promoAt(1999)?.zh)
+        assertNull(catalog(true, whole).promoAt(2000))
+        assertNull(catalog(false, whole).promoAt(1))
+        assertNull(catalog(true, """{"id":"x","until":2000}""").promoAt(1))
+        assertNull(catalog(true, "null").promoAt(1))
+    }
 }

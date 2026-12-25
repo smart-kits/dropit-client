@@ -36,25 +36,15 @@
         <item quantity="other">After that, your other devices get new items when you open the app, and items are kept %1$d days.</item>
     </plurals>
     <string name="mo_trial_tail_rich">After that, you’ll have to open the app to get new items. Keep real-time delivery and they keep coming instantly.</string>
-    <!-- What the account has had: days (only while the account is still inside its trial), items, devices; a part that is nothing is left out -->
-    <plurals name="mo_enjoy_a">
-        <item quantity="one">In %1$d days you sent %2$d item, and %3$d devices have been getting everything instantly.</item>
-        <item quantity="other">In %1$d days you sent %2$d items, and %3$d devices have been getting everything instantly.</item>
-    </plurals>
+    <!-- What the account has had: days (only while the account is still inside its trial) and items -->
     <plurals name="mo_enjoy_b">
         <item quantity="one">In %1$d days you sent %2$d item.</item>
         <item quantity="other">In %1$d days you sent %2$d items.</item>
-    </plurals>
-    <string name="mo_enjoy_c">In %1$d days, %2$d devices have been getting everything instantly.</string>
-    <plurals name="mo_enjoy_d">
-        <item quantity="one">So far you’ve sent %1$d item, and %2$d devices have been getting everything instantly.</item>
-        <item quantity="other">So far you’ve sent %1$d items, and %2$d devices have been getting everything instantly.</item>
     </plurals>
     <plurals name="mo_enjoy_e">
         <item quantity="one">So far you’ve sent %1$d item.</item>
         <item quantity="other">So far you’ve sent %1$d items.</item>
     </plurals>
-    <string name="mo_enjoy_f">%1$d devices have been getting everything instantly.</string>
 
     <!-- What Paid keeps, as short ticked phrases side by side; a part the service did not give is left out -->
     <string name="mo_perk">✓ %1$s</string>

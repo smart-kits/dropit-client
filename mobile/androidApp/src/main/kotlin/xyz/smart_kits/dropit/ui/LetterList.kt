@@ -37,6 +37,7 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -53,6 +54,10 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import xyz.smart_kits.dropit.app
+import androidx.compose.ui.platform.LocalConfiguration
 import xyz.smart_kits.dropit.shared.LimitWhen
 import xyz.smart_kits.dropit.shared.limitWhen
 import androidx.compose.ui.res.pluralStringResource
@@ -71,6 +76,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import xyz.smart_kits.dropit.Peers
 import xyz.smart_kits.dropit.R
 import xyz.smart_kits.dropit.shared.Act
 import xyz.smart_kits.dropit.shared.Delivery
@@ -89,6 +95,8 @@ import xyz.smart_kits.dropit.shared.resendAvail
 import xyz.smart_kits.dropit.shared.fileSize
 import xyz.smart_kits.dropit.shared.isBatch
 import xyz.smart_kits.dropit.shared.menu
+import xyz.smart_kits.dropit.shared.plainMarkdown
+import xyz.smart_kits.dropit.shared.previewOf
 import xyz.smart_kits.dropit.shared.primary
 import xyz.smart_kits.dropit.shared.shortUrl
 import xyz.smart_kits.dropit.shared.viewOf
@@ -135,16 +143,25 @@ private fun countLabel(l: Letter): String {
 /** What the letter is called on its row: its words, a link's title, a file's name, or what a batch holds */
 @Composable
 private fun titleOf(l: Letter): String = when {
-    l.text != null -> if (l.kind == "url") (l.title ?: shortUrl(l.text!!)) else l.text!!
+    l.text != null -> if (l.kind == "url") (l.title ?: shortUrl(l.text!!)) else previewOf(l.text!!, l.ai)
     l.files.size == 1 -> l.files[0].name
     else -> countLabel(l)
 }
+
+/** "AI": made by one, not written by a person */
+@Composable
+private fun AiTag() = Txt(
+    stringResource(R.string.tag_ai), sans(11.sp, FontWeight.SemiBold, lineHeight = 14.sp), ink.navy,
+    Modifier.border(1.dp, ink.navy, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 1.dp), maxLines = 1,
+)
 
 /** The line under the title of what came in: where it came from, when, and how big, in that order; what is not known is left out */
 @Composable
 private fun metaOf(l: Letter, now: Long): String {
     val ctx = LocalContext.current
-    val first = if (l.mine) stringResource(R.string.meta_sent) else l.source ?: "dropit"
+    val devices by ctx.app.peers.state.collectAsState()
+    // The device's name, as the person gave it; what kind of client it was only when the device is not (or no longer) known
+    val first = if (l.mine) stringResource(R.string.meta_sent) else devices.peers?.firstOrNull { it.id == l.by }?.name ?: l.source ?: "dropit"
     val parts = mutableListOf(first, whenText(ctx, l.at, now))
     when {
         l.files.isEmpty() -> if (l.kind == "url" && l.title != null) l.text?.let { parts += shortUrl(it) }
@@ -229,7 +246,7 @@ private fun limitText(until: Long?, now: Long): String = limitMessage(androidx.c
 
 /** The same outside a screen (the notification of a download that met the limit): [until] is read from what the phone kept, so it is true after the app was closed */
 internal fun limitMessage(ctx: Context, until: Long?, now: Long): String {
-    val time = until?.let { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(it)) }
+    val time = until?.let { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it)) }
     val offset = java.util.TimeZone.getDefault().getOffset(until ?: now).toLong()
     return when (limitWhen(until, now, offset)) {
         LimitWhen.UNKNOWN -> ctx.getString(R.string.file_limit)
@@ -243,7 +260,7 @@ internal fun limitMessage(ctx: Context, until: Long?, now: Long): String {
 @Composable
 private fun statusOf(l: Letter, now: Long, ops: LetterOps): Status? {
     ops.notes[l.id]?.let { return Status(Tone.BAD, stringResource(it)) }
-    l.failure?.let { return Status(Tone.BAD, failText(l, it)) }
+    l.failure?.let { return Status(if (it.waiting) Tone.NV else Tone.BAD, failText(l, it)) }
     if (l.mine || l.files.isEmpty()) return null
     val views = l.files.map { l.viewOf(it, now, ops.saving, ops.failures) }
     views.firstOrNull { it.failure != null }?.let { v ->
@@ -281,7 +298,7 @@ private fun failText(l: Letter, f: SendFailure): String {
     val left = f.files.size
     val pictures = l.files.all { it.isImage() }
     return when {
-        f.target || left == 0 -> why
+        f.waiting || f.target || left == 0 -> why
         l.files.size > 1 && left == 1 -> stringResource(if (pictures) R.string.fail_nth_photo else R.string.fail_nth_file, f.files[0] + 1, why)
         l.files.size > 1 -> pluralStringResource(R.plurals.fail_n_left, left, left, why)
         else -> why
@@ -306,7 +323,7 @@ private fun iconOf(act: Act): ImageVector? = when (act) {
     Act.RETRY -> Icons.Retry
     Act.SHARE -> Icons.Share
     Act.COPY_IMAGE -> Icons.Copy
-    Act.CLEAR -> Icons.Trash
+    Act.CLEAR, Act.CANCEL_SEND -> Icons.Trash
     Act.RESEND -> Icons.Again
     Act.RETRY_SEND, Act.SEND_ALL -> Icons.Retry
     Act.SAVING, Act.NONE -> null
@@ -323,6 +340,7 @@ private fun nameOf(act: Act, withFiles: Boolean = false): String = stringResourc
         Act.SHARE -> R.string.share
         Act.COPY_IMAGE -> R.string.file_copy_image
         Act.CLEAR -> R.string.clear
+        Act.CANCEL_SEND -> R.string.cancel_send
         Act.RESEND -> R.string.again
         Act.RETRY_SEND -> R.string.retry
         Act.SEND_ALL -> R.string.action_send_all
@@ -401,24 +419,36 @@ private fun SentMeta(l: Letter, now: Long, delivery: Delivery?, only: String?, t
     FlowRow(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Txt(
             "→ ${wentTo(l)}", sans(12.5.sp, lineHeight = 17.sp), c.dim,
-            Modifier.then(if (tappable) Modifier.clip(RoundedCornerShape(4.dp)).clickable(role = Role.Button, onClick = onTarget) else Modifier),
+            // On one line with the rest: the arrow comes from another font, which makes this text taller
+            Modifier.alignByBaseline().then(if (tappable) Modifier.clip(RoundedCornerShape(4.dp)).clickable(role = Role.Button, onClick = onTarget) else Modifier),
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         if (l.again) Txt(
             stringResource(R.string.tag_again), sans(11.sp, FontWeight.SemiBold, lineHeight = 14.sp), c.red,
-            Modifier.border(1.dp, c.red, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 1.dp), maxLines = 1,
+            Modifier.alignByBaseline().border(1.dp, c.red, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 1.dp), maxLines = 1,
         )
-        Txt("· ${whenText(ctx, l.at, now)}", sans(12.5.sp, lineHeight = 17.sp), c.dim, maxLines = 1)
-        if (delivery != null) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Txt("· ${whenText(ctx, l.at, now)}", sans(12.5.sp, lineHeight = 17.sp), c.dim, Modifier.alignByBaseline(), maxLines = 1)
+        if (delivery != null) Row(Modifier.alignByBaseline(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             val words = when {
                 only == null -> stringResource(R.string.got_n, delivery.got, delivery.total)
                 delivery.complete -> stringResource(R.string.got_one, only)
                 else -> stringResource(R.string.got_waiting, only)
             }
-            Txt("· $words", sans(12.5.sp, lineHeight = 17.sp).copy(fontFeatureSettings = "tnum"), c.dim, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            delivery.dots()?.let { Txt(it, sans(12.5.sp, lineHeight = 17.sp), c.navy, maxLines = 1) }
+            Txt("· $words", sans(12.5.sp, lineHeight = 17.sp).copy(fontFeatureSettings = "tnum"), c.dim, Modifier.weight(1f, fill = false).alignByBaseline(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            delivery.dots()?.let { Txt(it, sans(12.5.sp, lineHeight = 17.sp), c.navy, Modifier.alignByBaseline(), maxLines = 1) }
         }
     }
+}
+
+/** What was written beside it, in short, a bar at its left */
+@Composable
+private fun NoteLine(note: String) {
+    val c = ink
+    Txt(
+        note, sans(12.5.sp, lineHeight = 17.sp), c.dim,
+        Modifier.padding(top = 6.dp).drawBehind { drawRect(c.line, Offset.Zero, Size(2.dp.toPx(), size.height)) }.padding(start = 9.dp),
+        maxLines = 1, overflow = TextOverflow.Ellipsis,
+    )
 }
 
 /** What a paid plan would fix for this letter: the day's downloads are used up, or every file of it has expired; null when neither */
@@ -434,24 +464,25 @@ internal fun Letter.upgradeWhy(now: Long, ops: LetterOps): String? {
 /**
  * One letter as a row: type block, words (the title at most two lines, a line of where / when / how big, at most one line of
  * state), and one button. Tapping the row opens its sheet; a long press starts picking; while picking, a tap picks it.
- * [picked] is null when not picking. [peers]: the devices, when they are known: they give "who it went to" its progress and say
+ * [picked] is null when not picking. [devices]: the devices, when they are known: they give "who it went to" its progress and say
  * whether a sent letter has anywhere to be sent again.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LetterRow(
     l: Letter, now: Long, ops: LetterOps, upgrade: ((String) -> Unit)?, picked: Boolean?,
-    peers: List<Peer>?, selfId: String?, keptNote: Boolean = false,
+    devices: Peers.State, selfId: String?, keptNote: Boolean = false,
     onOpen: () -> Unit, onPick: () -> Unit, onClear: () -> Unit,
 ) {
     val c = ink
+    val peers = devices.peers
     val selecting = picked != null
     val resend = resendAvail(l, now, receiversOf(peers.orEmpty(), selfId).size)
     // A retry is on its way: the button turns into a spinner until it comes back
     val offer = if (l.id in ops.retrying) LetterOffer(Act.SAVING, enabled = false) else l.primary(now, ops.saving, ops.failures, resend)
     val status = statusOf(l, now, ops)
     // A failed card has a thin pale-red edge, and no bar: the red icon, the reason and the button already say it
-    val failed = l.failure != null ||
+    val failed = l.failure?.waiting == false ||
         (l.files.any { f -> l.viewOf(f, now, ops.saving, ops.failures).let { it.failure != null && it.failure != SaveFailure.UNSUPPORTED } } && status?.tone == Tone.BAD)
     val bg = if (picked == true) lerp(c.paper, c.navy, .06f) else c.paper
     Row(
@@ -484,7 +515,11 @@ fun LetterRow(
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             if (l.mine) SentMeta(l, now, deliveryOf(l, peers, selfId), soleReceiver(l, peers, selfId), tappable = !selecting && resend != ResendAvail.NONE) { ops.onResend(l) }
-            else Txt(metaOf(l, now), sans(12.5.sp, lineHeight = 17.sp), c.dim, Modifier.padding(top = 3.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            else Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (l.ai) AiTag()
+                Txt(metaOf(l, now), sans(12.5.sp, lineHeight = 17.sp), c.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            l.note?.let { NoteLine(it) }
             status?.let { StatusLine(it) }
             if (l.isBatch) Strip(l, now, ops, selecting)
             // Where Paid fixes what was just met, said right there; the first expired file of a free account also says why (once, as a fact)
@@ -505,7 +540,7 @@ fun LetterRow(
 @Composable
 private fun SheetBlock(offer: LetterOffer, withFiles: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = ink
-    val clear = offer.act == Act.CLEAR
+    val clear = offer.act == Act.CLEAR || offer.act == Act.CANCEL_SEND
     val busy = offer.act == Act.SAVING
     Column(
         modifier.heightIn(min = 72.dp).alpha(if (offer.enabled) 1f else .4f).clip(RoundedCornerShape(12.dp))
@@ -573,20 +608,25 @@ fun LetterSheet(l: Letter, now: Long, ops: LetterOps, resend: ResendAvail, onDis
                         if (plainText) stringResource(R.string.label_kind_text) else titleOf(l), sans(15.sp, FontWeight.SemiBold, lineHeight = 20.7.sp), c.ink,
                         Modifier.semantics { heading() }, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
-                    Txt(metaOf(l, now), sans(12.5.sp, lineHeight = 17.sp), c.dim, Modifier.padding(top = 2.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (l.ai) AiTag()
+                        Txt(metaOf(l, now), sans(12.5.sp, lineHeight = 17.sp), c.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
+            // Written beside it, in the same send
+            l.note?.let { Txt(it, sans(15.sp, lineHeight = 21.sp), c.ink, Modifier.padding(bottom = 10.dp)) }
             l.fromTitle?.let { Txt(stringResource(R.string.from_page, it), sans(12.5.sp, lineHeight = 17.sp), c.dim, Modifier.padding(bottom = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis) }
             l.text?.let { text ->
-                Box(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(12.dp)).background(c.ground).heightIn(max = 150.dp).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp)) {
-                    Txt(text, sans(15.sp, lineHeight = 22.5.sp), c.ink)
+                Box(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(12.dp)).background(c.ground).heightIn(max = (LocalConfiguration.current.screenHeightDp * .45f).dp).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp)) {
+                    Txt(if (l.ai) plainMarkdown(text) else text, sans(15.sp, lineHeight = 22.5.sp), c.ink)
                 }
             }
             if (l.isBatch && !l.mine) Column(Modifier.padding(bottom = 8.dp)) { for (f in l.files) FileLine(l, f, now, ops) }
             statusOf(l, now, ops)?.let { StatusLine(it, Modifier.padding(bottom = 8.dp)) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (o in menu) SheetBlock(o, l.files.isNotEmpty(), Modifier.weight(1f)) {
-                    if (o.act == Act.CLEAR) close(onClear) else close { ops.perform(o.act, l, onClear) }
+                    if (o.act == Act.CLEAR || o.act == Act.CANCEL_SEND) close(onClear) else close { ops.perform(o.act, l, onClear) }
                 }
                 // Keeps four columns when there are fewer blocks than that
                 repeat(4 - menu.size) { Spacer(Modifier.weight(1f)) }

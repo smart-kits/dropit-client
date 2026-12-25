@@ -86,8 +86,8 @@ import xyz.smart_kits.dropit.work.Outbox
 import xyz.smart_kits.dropit.work.SendWorker
 
 /**
- * A pill at the bottom of the screen while a drop goes out, gone by itself once it is sent: a turning ring, what is being sent and how far,
- * and Cancel; then a check and "Sent #131 · 3 photos" for two seconds, and it fades; or a pale-red edge and the reason, and the whole pill
+ * A pill at the bottom of the screen while a drop goes out, gone by itself once it is sent: a turning ring, what is being sent and how far
+ * (the system's progress note has the Cancel); then a check and "Sent #131 · 3 photos" for a moment, and it fades; or a pale-red edge and the reason, and the whole pill
  * is Retry. 48 dp high, one line, 34 dp above the bottom of the screen, about 78 % see-through (a blur of what is behind it where the system
  * has one and the person has not turned it off; otherwise about 94 % solid). It has no dim over the screen and takes only the room it needs.
  *
@@ -95,8 +95,8 @@ import xyz.smart_kits.dropit.work.SendWorker
  * touched through the rest of the screen depends on that and is to be tried on a phone, not assumed.
  *
  * Why it is there at all: some systems (HyperOS) freeze an app about half a second after it leaves the screen, foreground job or not,
- * until the person touches it again — a drop could sit at "sending" for minutes. An app that is on screen is not frozen. Where the person
- * has let dropit run unrestricted the card is not needed, and not shown.
+ * until the person touches it again — a drop could sit at "sending" for minutes. An app that is on screen is not frozen. It is shown on those
+ * phones only, and there only until the person lets dropit run unrestricted (App.cardNeeded): it pauses the app under it while it is up.
  */
 class SendCard(private val activity: ComponentActivity, private val jobId: String) {
     fun show() = activity.run {
@@ -147,7 +147,7 @@ class SendCard(private val activity: ComponentActivity, private val jobId: Strin
         val said = out?.getString(SendWorker.DONE).orEmpty().lines()
         val still = reducedMotion()
 
-        // Gone by itself: sent, after two seconds, fading; with something to read or do (extra lines, a limit a paid plan lifts), a little longer
+        // Gone by itself: sent, after a moment, fading; with something to read or do (extra lines, a limit a paid plan lifts), a little longer
         var fade by remember { mutableStateOf(false) }
         val alpha by animateFloatAsState(if (fade) 0f else 1f, tween(if (still) 0 else 300), label = "fade", finishedListener = { if (it == 0f) activity.finish() })
         var countdown by remember { mutableStateOf(1f) }
@@ -161,10 +161,12 @@ class SendCard(private val activity: ComponentActivity, private val jobId: Strin
         val names = out?.getStringArray(SendWorker.CARD_NAMES).orEmpty()
         val whys = out?.getStringArray(SendWorker.CARD_WHYS).orEmpty()
         val cards = whys.indices.map { (names.getOrNull(it)?.takeIf { n -> n.isNotEmpty() }) to whys[it] }
+        // The check is seen for a moment only. The app under this is paused
+        // for as long as the pill is there, so it goes as soon as it can
         LaunchedEffect(state, problems) {
             when (state) {
                 WorkInfo.State.SUCCEEDED -> {
-                    val total = if (bigUpgrade) 10_000L else if (problems) 8_000L else 2_000L
+                    val total = if (bigUpgrade) 10_000L else if (problems) 8_000L else 700L
                     val began = android.os.SystemClock.elapsedRealtime()
                     while (true) {
                         val left = total - (android.os.SystemClock.elapsedRealtime() - began)
@@ -176,7 +178,7 @@ class SendCard(private val activity: ComponentActivity, private val jobId: Strin
                     fade = true
                 }
                 // A limit a paid plan lifts stays a little longer; the notification stays after either
-                WorkInfo.State.FAILED -> { delay(if (upgrade != null) 8_000 else 6_000); fade = true }
+                WorkInfo.State.FAILED -> { delay(if (out?.getBoolean(SendWorker.WAITS, false) == true) 4_000 else if (upgrade != null) 8_000 else 6_000); fade = true }
                 WorkInfo.State.CANCELLED -> activity.finish()
                 else -> {}
             }
@@ -186,7 +188,9 @@ class SendCard(private val activity: ComponentActivity, private val jobId: Strin
         val second = if (c.dark) Color(0xFFC5C9D0) else Color(0xFF3F434A)
         val action = if (c.dark) Color(0xFFA9C2F8) else Color(0xFF173A78)
         val shape = RoundedCornerShape(HEIGHT.dp / 2)
-        val failed = state == WorkInfo.State.FAILED
+        // No connection: not a failure, it goes by itself; the card says so and goes
+        val waits = state == WorkInfo.State.FAILED && out?.getBoolean(SendWorker.WAITS, false) == true
+        val failed = state == WorkInfo.State.FAILED && !waits
         // The devices it was addressed to are gone: what was held can go to everyone this time, in one tap
         val toAll = failed && out?.getString(SendWorker.WHY) == "target"
         val retryable = failed && upgrade == null && (toAll || out?.getBoolean(SendWorker.RETRY, false) == true)
@@ -215,11 +219,12 @@ class SendCard(private val activity: ComponentActivity, private val jobId: Strin
                 .then(if (blurred) Modifier else Modifier.background(if (c.dark) Color(0xF01B1E24) else Color(0xF0FFFFFF)))      // 94 % when there is no blur
                 .border(if (failed || problems) 1.5.dp else 1.dp, if (failed || problems) c.red.copy(alpha = .55f) else c.line.copy(alpha = .8f), shape)
                 // The whole pill is the button when there is one to press (retry, send to everyone, upgrade); otherwise it still takes the touch,
-                // so a press on it is never passed to what is behind it
+                // so a press on it is never passed to what is behind it. When it is over and there is nothing to do, a press puts it away
                 .then(
                     when {
                         failed && retryable -> Modifier.clickable(role = Role.Button, onClick = ::again)
                         failed && upgrade != null -> Modifier.clickable(role = Role.Button, onClick = ::upgradeNow)
+                        state?.isFinished == true -> Modifier.clickable(onClickLabel = stringResource(R.string.strip_away)) { activity.finish() }
                         else -> Modifier.pointerInput(Unit) { detectTapGestures { } }
                     },
                 ),
@@ -235,6 +240,7 @@ class SendCard(private val activity: ComponentActivity, private val jobId: Strin
                     state == WorkInfo.State.SUCCEEDED && problems -> Glyph(Icons.Alert, c.red, size = 20.dp)
                     state == WorkInfo.State.SUCCEEDED -> Glyph(Icons.Check, c.ok.let { if (c.dark) it else Color(0xFF17623F) }, size = 20.dp)
                     failed -> Glyph(Icons.Alert, c.red, size = 20.dp)
+                    waits -> Glyph(Icons.Retry, action, size = 20.dp)
                     else -> Spinner(action, 20.dp)
                 }
                 Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
@@ -252,7 +258,7 @@ class SendCard(private val activity: ComponentActivity, private val jobId: Strin
                     } else {
                         androidx.compose.foundation.text.BasicText(
                             pillText(state, info, said, letter, c.ink, second),
-                            style = sans(14.sp, lineHeight = 18.sp).copy(color = c.ink), maxLines = if (failed) 2 else 1, overflow = TextOverflow.Ellipsis,
+                            style = sans(14.sp, lineHeight = 18.sp).copy(color = c.ink), maxLines = if (failed || waits) 2 else 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
                     // Sent, with some that were not: the first of them under the receipt, the name on a line of its own and why under it; how many
@@ -278,26 +284,21 @@ class SendCard(private val activity: ComponentActivity, private val jobId: Strin
                         }
                     }
                 }
-                Box(Modifier.height(24.dp).width(1.dp).background(second.copy(alpha = .35f)))
+                // Only what the person may want to do next; it goes away by itself
                 val label = when {
                     bigUpgrade -> stringResource(R.string.action_upgrade)
-                    state == WorkInfo.State.SUCCEEDED -> stringResource(R.string.card_done)
                     upgrade != null && failed -> stringResource(R.string.action_upgrade)
                     toAll -> stringResource(R.string.action_send_all)
                     retryable -> stringResource(R.string.action_retry)
-                    failed -> stringResource(R.string.close)
-                    else -> stringResource(R.string.action_cancel)
+                    else -> null
                 }
-                Txt(
+                if (label != null) Box(Modifier.height(24.dp).width(1.dp).background(second.copy(alpha = .35f)))
+                if (label != null) Txt(
                     label, sans(14.5.sp, FontWeight.Bold, lineHeight = 18.sp), action,
                     Modifier.clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button) {
                         when {
-                            bigUpgrade -> upgradeNow()
-                            state == null || !state.isFinished -> work.cancelUniqueWork(jobId)
                             retryable -> again()
-                            upgrade != null && failed -> upgradeNow()
-                            // Only puts the card away: sending goes on without it
-                            else -> activity.finish()
+                            else -> upgradeNow()
                         }
                     }.heightIn(min = 44.dp).padding(horizontal = 10.dp).padding(vertical = 13.dp),
                     maxLines = 1,
@@ -306,11 +307,12 @@ class SendCard(private val activity: ComponentActivity, private val jobId: Strin
             // The line along the bottom edge: how far a send has got, or how long the "sent" stays
             val line: Float? = when {
                 state == WorkInfo.State.SUCCEEDED -> countdown
-                failed || state == WorkInfo.State.CANCELLED -> null
+                failed || waits || state == WorkInfo.State.CANCELLED -> null
                 else -> {
                     val k = info?.progress?.getInt(SendWorker.K, 0) ?: 0
                     val n = info?.progress?.getInt(SendWorker.N, 0) ?: 0
-                    if (n > 1 && k > 0) k.toFloat() / n else -1f   // -1: no count yet: a line that moves
+                    val percent = xyz.smart_kits.dropit.work.SendWorker.uploaded.collectAsState().value[jobId]
+                    if (percent != null) percent / 100f else if (n > 1 && k > 0) k.toFloat() / n else -1f   // -1: no count yet: a line that moves
                 }
             }
             if (line != null) {

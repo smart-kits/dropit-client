@@ -79,7 +79,7 @@ private fun UpdateBody(state: UpdateUi, modifier: Modifier = Modifier) {
         when (state) {
             is UpdateUi.Available -> Btn(stringResource(R.string.update_now), { ctx.app.scope.launch { ctx.app.updater.download() } }, Modifier.fillMaxWidth(), solid = true)
             is UpdateUi.Failed -> Btn(stringResource(R.string.action_retry), { ctx.app.scope.launch { ctx.app.updater.download() } }, Modifier.fillMaxWidth(), solid = true)
-            is UpdateUi.Ready -> Btn(stringResource(R.string.update_install), { ctx.app.updater.install() }, Modifier.fillMaxWidth(), solid = true)
+            is UpdateUi.Ready -> Btn(stringResource(R.string.update_install), { ctx.app.updater.install(ctx) }, Modifier.fillMaxWidth(), solid = true)
             else -> {}
         }
     }
@@ -155,7 +155,7 @@ private fun UpdatePage(state: UpdateUi, info: xyz.smart_kits.dropit.shared.Updat
             when (state) {
                 is UpdateUi.Available -> Cta(stringResource(R.string.update_now), { ctx.app.scope.launch { ctx.app.updater.download() } })
                 is UpdateUi.Failed -> Cta(stringResource(R.string.action_retry), { ctx.app.scope.launch { ctx.app.updater.download() } })
-                is UpdateUi.Ready -> Cta(stringResource(R.string.update_install), { ctx.app.updater.install() })
+                is UpdateUi.Ready -> Cta(stringResource(R.string.update_install), { ctx.app.updater.install(ctx) })
                 is UpdateUi.Downloading -> Cta(stringResource(R.string.update_downloading), {}, enabled = false, loading = true)
                 UpdateUi.None -> {}
             }
@@ -193,7 +193,7 @@ private fun UpdateAsk(state: UpdateUi, info: xyz.smart_kits.dropit.shared.Update
                 when (state) {
                     is UpdateUi.Available -> Btn(stringResource(R.string.update_now), { ctx.app.scope.launch { ctx.app.updater.download() } }, Modifier.weight(1f), solid = true)
                     is UpdateUi.Failed -> Btn(stringResource(R.string.action_retry), { ctx.app.scope.launch { ctx.app.updater.download() } }, Modifier.weight(1f), solid = true)
-                    is UpdateUi.Ready -> Btn(stringResource(R.string.update_install), { ctx.app.updater.install() }, Modifier.weight(1f), solid = true)
+                    is UpdateUi.Ready -> Btn(stringResource(R.string.update_install), { ctx.app.updater.install(ctx) }, Modifier.weight(1f), solid = true)
                     is UpdateUi.Downloading -> Btn(stringResource(R.string.update_downloading), {}, Modifier.weight(1f), solid = true, enabled = false)
                     UpdateUi.None -> {}
                 }

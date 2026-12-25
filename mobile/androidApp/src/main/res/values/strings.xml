@@ -39,6 +39,8 @@
     <string name="label_paid">Paid</string>
     <string name="label_scope_full">Full</string>
     <string name="label_scope_send">Send only</string>
+    <string name="label_ai_app">AI app</string>
+    <string name="label_connect_ai">Connect your AI</string>
     <string name="label_save">SAVE</string>
     <string name="label_try">Try</string>
     <string name="label_try_month">1 MONTH</string>
@@ -48,6 +50,8 @@
     <!-- Channels -->
     <string name="channel_send">Send results</string>
     <string name="channel_send_desc">Progress and results of what you send</string>
+    <string name="channel_ask">Before sending</string>
+    <string name="channel_ask_desc">After you share something: a moment to add a note</string>
     <string name="channel_receive">Arrivals</string>
     <string name="channel_receive_desc">What your other devices send to this phone</string>
     <string name="set_receive">Real-time delivery</string>
@@ -59,6 +63,7 @@
 
     <!-- Sending -->
     <string name="sending_n">Sending %1$d of %2$d…</string>
+    <string name="sending_pct">Sending %1$d%%…</string>
     <string name="sending">Sending…</string>
     <string name="sent">Sent %1$s</string>
     <string name="sent_at">✓ Sent %1$s · %2$s</string>
@@ -66,12 +71,16 @@
     <string name="sent_short">Sent</string>
     <string name="sent_again_short">Already sent</string>
     <string name="send_failed">Not sent</string>
+    <string name="waits_title">Waiting for a connection</string>
+    <string name="waits_for_net">Can\'t connect right now. It will be sent automatically once the connection is back</string>
+    <string name="action_try_now">Try now</string>
+    <string name="cancel_send">Don\'t send</string>
     <string name="taken">Got it — sending</string>
     <string name="card_not_sent_more">%1$s (+%2$d more)</string>
     <string name="card_why_big">Over the %1$s limit for one file (this is %2$s)</string>
     <string name="over_count">%1$d files after the first 10 were not sent</string>
     <string name="too_large">%1$s is %2$s — your plan allows up to %3$s per item</string>
-    <string name="clipboard_empty">The clipboard is empty — or dropit isn\'t allowed to read it (Settings → Apps → dropit → Permissions → Clipboard)</string>
+    <string name="clipboard_empty">Clipboard is empty, or dropit isn\'t allowed to read it</string>
     <string name="nothing_to_send">Nothing to send</string>
     <plurals name="unreadable">
         <item quantity="one">%1$d file could not be read and was not sent</item>
@@ -79,8 +88,8 @@
     </plurals>
     <string name="action_retry">Retry</string>
     <string name="action_cancel">Cancel</string>
+    <string name="action_rejoin">Join again</string>
     <string name="action_upgrade">Upgrade</string>
-    <string name="close">Close</string>
     <string name="back">Back</string>
     <string name="join_again">This phone was removed from the account — join again</string>
     <string name="clip_a_file">A copied file</string>
@@ -97,6 +106,7 @@
     <string name="create_agree">Agree and create a new account</string>
     <string name="create_preparing">Getting the account ready…</string>
     <string name="create_note">A new account is separate from any dropit you already use. Creating one sends the same two things as joining.</string>
+    <string name="join_kept">What you were writing is kept: it will be there once you join.</string>
     <plurals name="join_waiting">
         <item quantity="one">Join, and what you just shared goes out.</item>
         <item quantity="other">Join, and the %1$d things you just shared go out.</item>
@@ -108,6 +118,9 @@
 
     <!-- Home -->
     <string name="compose_hint">Type or paste — text, a link, a screenshot</string>
+    <string name="take_photo">Take a photo</string>
+    <string name="camera_refused">dropit isn\'t allowed to open the camera. Allow it in the system settings, or attach a photo you already have</string>
+    <string name="camera_none">There is no camera app on this phone. Attach a photo you already have instead</string>
     <string name="attach">Choose files</string>
     <string name="remove">Remove</string>
     <string name="remove_file">Remove %1$s</string>
@@ -118,6 +131,21 @@
     <string name="pull">Pull new items</string>
     <string name="more">More</string>
     <string name="empty_body_alone">This is the first device on the account. Phones, computers, browsers and Obsidian all work; add another, and what you drop has somewhere to land.</string>
+    <string name="hold_title">Sending in a moment</string>
+    <string name="note_add">Add a note</string>
+    <string name="note_beside">With: %1$s</string>
+    <string name="note_hint">Add a note</string>
+    <string name="note_send">Send</string>
+    <string name="note_too_long">Too long — keep it under about %1$d characters</string>
+    <string name="note_kept">Note: %1$s</string>
+    <string name="strip_away">Put away</string>
+    <string name="note_late">It was already sent — the note was not added</string>
+    <string name="what_link">Link · %1$s</string>
+    <string name="set_hold">Wait before sending</string>
+    <string name="set_hold_sub">Time to add a note after you share</string>
+    <string name="set_hold_s">%1$d s</string>
+    <string name="intake_copying">Preparing to send…</string>
+    <string name="intake_failed">Couldn’t read what was shared — share it again</string>
     <string name="from_page">From %1$s</string>
     <string name="open">Open</string>
     <string name="copy">Copy</string>
@@ -132,8 +160,11 @@
     <string name="tip_tile">After copying, pull down quick settings and tap “Send clipboard”.</string>
     <string name="tip_tile_manual">Pull down quick settings → edit → drag “Send clipboard” in.</string>
     <string name="tip_tile_add">Add</string>
-    <string name="tip_background">While sending, a small card shows: this phone pauses apps that aren\'t on screen.</string>
+    <string name="tip_background">This phone pauses apps that aren\'t on screen, so you wait for each share to finish. Allow dropit to run in the background and you go straight back.</string>
     <string name="tip_background_allow">Allow</string>
+    <string name="tip_overlay">Some apps pause their video for the moment before a drop goes. Allow dropit to display over other apps and it plays on, also while you write a note.</string>
+    <string name="tip_overlay_allow">Allow</string>
+    <string name="ball_on">The floating button is on</string>
     <string name="tip_notify">Notifications are off: results of what you send won\'t show.</string>
 
     <!-- Upgrade, by what was hit -->
@@ -146,6 +177,7 @@
     <string name="up_generic">See what Paid gives you</string>
     <string name="up_uploads">Keep uploading · a higher daily limit</string>
     <string name="up_downloads">Keep downloading — %1$d a day</string>
+    <string name="up_busy">Send now with Paid</string>
     <string name="up_kept">Keep items %1$d days</string>
 
     <!-- Onboarding -->
@@ -193,6 +225,15 @@
     <string name="dev_active">Active %1$s</string>
     <string name="dev_up_to">up to #%1$d</string>
     <string name="dev_remove_note">A removed device is told so on its next request, and its slot frees up at once.</string>
+    <string name="dev_rename">Rename</string>
+    <string name="dev_rename_title">Device name</string>
+    <string name="save">Save</string>
+    <string name="acct_delete">Delete this account</string>
+    <string name="acct_delete_ask">Delete this account?</string>
+    <string name="acct_delete_body">Everything in it is deleted right away and can\'t be brought back: all items and files, every device, and pairing codes. Files already saved on your devices stay there.</string>
+    <string name="acct_delete_body_paid">All items and files, every device, and pairing codes are deleted right away and can\'t be brought back. Files already saved on your devices stay there. Your purchase stays on record: with the receipt email and order number you can get Paid back later.</string>
+    <string name="acct_delete_yes">Delete</string>
+    <string name="acct_deleting">Deleting the account…</string>
     <string name="dev_remove_ask">Remove “%1$s”?</string>
     <string name="add_help">Type this code on the new device, or scan the QR code with its camera</string>
     <string name="add_install">Not installed on the new device yet? Scan the QR code with it, or open the link to install, then enter these 6 characters:</string>
@@ -201,9 +242,11 @@
     <string name="add_expired">This code has expired</string>
     <string name="add_new_code">New code</string>
     <string name="add_full">All %1$d slots are in use. Pick the device the new one replaces:</string>
+    <string name="add_ai">Connecting an AI app takes no device slot and replaces nothing.</string>
     <string name="add_change">Change</string>
     <string name="add_replaces">Takes the place of %1$s</string>
     <string name="add_joined">%1$s joined</string>
+    <string name="add_not_yours">Not your device? Remove it</string>
     <string name="qr_name">QR code for pairing</string>
 
     <!-- Plan -->
@@ -244,6 +287,7 @@
     <string name="card_used">%1$s of %2$s used</string>
     <string name="buy_unknown">Prices aren\'t available right now. Check your connection and try again.</string>
     <string name="buy_closed">Paid plans can\'t be bought right now. Free keeps working as it is.</string>
+    <string name="buy_source">The apps are open source: see the code on GitHub</string>
     <string name="buy_note">You pay in the browser; back here it takes effect by itself.</string>
     <string name="plan_paid_until">Paid until %1$s</string>
     <string name="plan_paid_life">Paid for life</string>
@@ -262,6 +306,8 @@
     <string name="why_uploads_sub">Paid has a much higher daily limit.</string>
     <string name="why_downloads">Today’s downloads are used up (%1$d on Free)</string>
     <string name="why_downloads_sub">Paid downloads %1$d a day.</string>
+    <string name="why_busy">Free is at capacity right now</string>
+    <string name="why_busy_sub">All Free accounts share one capacity. Paid has its own and isn’t affected.</string>
     <string name="why_kept">That file has expired</string>
     <string name="why_kept_sub">Free keeps items %1$s, Paid keeps them %2$s. An expired file can’t be brought back, but the next one will last.</string>
     <string name="why_realtime_sub">On a busy day Free real-time delivery pauses until midnight UTC, then comes back by itself. Opening the app still shows new items; Paid stays on.</string>
@@ -358,4 +404,6 @@
         <item quantity="other">%1$d files not saved yet</item>
     </plurals>
     <string name="no_app_open">No app on this phone can open this file</string>
+    <string name="mo_promo">%1$s. Until %2$s</string>
+    <string name="mo_promo_see">See Paid</string>
 </resources>

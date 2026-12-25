@@ -27,6 +27,7 @@
     <string name="add_joined_replaced">它替换了 %1$s。</string>
     <string name="add_another">再加一台设备</string>
     <string name="dev_default_head">这台手机默认投给：</string>
+    <string name="dev_remove_app_body">它不能再读取你的内容，也不能再向你的设备发送。需要再用时，在该应用里重新连接 dropit。</string>
     <string name="dev_remove_body">它会退出账号，不再收发；要再用，需要重新加入。其他设备不受影响。</string>
     <string name="sign_out_body">退出后，这台设备不再收发。App 里的收发列表会清空，默认投给恢复为全部；已保存在手机里的文件和其他设置会保留。重新加入即可继续使用。</string>
     <!-- The send button: where it goes, and what the two parts are called for a screen reader -->

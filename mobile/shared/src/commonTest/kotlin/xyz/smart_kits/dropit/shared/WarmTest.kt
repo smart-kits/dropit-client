@@ -55,7 +55,7 @@ class WarmTest {
         val hosts = mutableListOf<String>()
         val engine = MockEngine { req -> hosts += req.url.host; respond("ok", HttpStatusCode.OK) }
         val store = Store(listOf("https://b.example", "https://a.example"))
-        DropitClient(HttpClient(engine), store, listOf("https://a.example")).warm()
+        DropitClient(HttpClient(engine), store, listOf("https://a.example", "https://b.example")).warm()
         assertEquals(listOf("b.example"), hosts)
         assertEquals(listOf("https://b.example", "https://a.example"), store.endpointsSaved)
     }

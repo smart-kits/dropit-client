@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- How the person's own AI gets at what they send (ConnectAiScreen) -->
+<resources>
+    <string name="ai_entry_sub">Claude Code, Codex, ChatGPT and more</string>
+    <string name="state_open">Open</string>
+    <string name="state_folded">Folded</string>
+
+    <string name="ai_cli_note">Needs the dropit command line on that computer. How to install it: the Devices page of the dropit website.</string>
+
+    <string name="ai_send_over">Send to my devices</string>
+    <string name="ai_sent_over">Sent</string>
+    <string name="ai_say">Then say in a conversation: “%1$s”</string>
+    <string name="ai_say_example">Look at the screenshot I just sent from my phone</string>
+    <string name="ai_cloud_note">You allow it once and can remove it on the Devices page at any time. What it reads goes to %1$s.</string>
+
+    <string name="ai_apps_name">AI on your computer</string>
+    <string name="ai_apps_sum">Ask about what you just sent in a conversation, or have each new item processed when it arrives</string>
+    <string name="ai_apps_1">On the computer, run the command below. It lists the AI apps it finds; confirm once.</string>
+    <string name="ai_apps_2">It then asks whether to process new items automatically. If you turn this on, an AI handles each new item once and the result is saved in the dropit folder on that computer.</string>
+    <string name="ai_apps_3">Restart the AI apps that are open.</string>
+    <string name="ai_apps_auto">Automatic processing is off until you turn it on, and uses your own AI account. If you add a note when sending, the AI follows it. Without one, a text or a link is summed up and the text is taken out of pictures. The command shows these settings and how to change them.</string>
+    <string name="ai_apps_which">Conversations: Claude Code, Claude desktop, Codex, ChatGPT desktop, Antigravity and Cursor. Automatic processing: Claude Code, Codex CLI and Antigravity; also in Obsidian, under Settings → dropit → AI processing.</string>
+
+    <string name="ai_gpt_sum">Read what you just sent in a conversation on the ChatGPT website, with nothing to install</string>
+    <string name="ai_gpt_1">Open chatgpt.com/plugins on a computer, press “+”, then “Add custom MCP server”.</string>
+    <string name="ai_gpt_2">Enter the name dropit and the address below. For authentication choose OAuth.</string>
+    <string name="ai_gpt_3">Create the plugin, install it, and allow the connection to dropit.</string>
+    <string name="ai_gpt_note">Only ChatGPT Business, Enterprise and Edu can add one at present, and only on the web; in Business an owner or admin adds it. For ChatGPT desktop, see “AI on your computer”. In a conversation, type @ and choose dropit.</string>
+
+    <string name="ai_claude_sum">Read what you just sent in a Claude conversation, on the web and on the phone</string>
+    <string name="ai_claude_1">Open claude.ai/customize/connectors and add a custom connector.</string>
+    <string name="ai_claude_2">Enter the name dropit and the address below, then press Connect.</string>
+    <string name="ai_claude_3">Allow the connection to dropit.</string>
+    <string name="ai_claude_note">The connection is kept in your Claude account: sign in to the same account on another computer or phone and it is there. The free plan takes one custom connector. In a Team or Enterprise organization an owner adds it first.</string>
+</resources>

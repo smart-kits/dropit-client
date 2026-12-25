@@ -40,8 +40,13 @@ class Arrivals(private val context: Context) {
     fun show(notice: Notice) {
         if (!allowed) return
         val words = context.app.strings
-        val title = notice.title ?: notice.summary?.let(words::render) ?: context.getString(R.string.app_name)
-        val body = notice.body ?: notice.from?.let(words::render)
+        // Which device it came from, as the list in the app says it, and that an AI wrote it: as the title where the content has none of its own
+        val letter = context.app.letters.all.value.firstOrNull { it.id == notice.id }
+        val device = letter?.by?.let { by -> context.app.peers.state.value.peers?.firstOrNull { it.id == by }?.name }
+        val sender = listOfNotNull(device, "AI".takeIf { letter?.ai == true }).joinToString(" · ").ifEmpty { null }
+        val own = notice.title ?: notice.summary?.let(words::render)
+        val title = own ?: sender ?: context.getString(R.string.app_name)
+        val body = notice.body ?: notice.from?.let(words::render) ?: sender?.takeIf { own != null }
         val text = listOfNotNull(body, notice.from?.takeIf { notice.body != null }?.let(words::render)).joinToString("\n").ifEmpty { null }
         val id = notice.id.hashCode()
         val b = NotificationCompat.Builder(context, App.CHANNEL_RECEIVE)
@@ -96,13 +101,13 @@ class Arrivals(private val context: Context) {
         }
     }
 
-    /** How far a download is, in the place of the notice it was started from; [downloadResult] takes its place. Gone by itself if the download is cut off */
-    @SuppressLint("MissingPermission")
     /** Is this letter's notice still there? */
     fun showing(letterId: String): Boolean = runCatching {
         context.getSystemService(android.app.NotificationManager::class.java).activeNotifications.any { it.id == letterId.hashCode() && it.tag == null }
     }.getOrDefault(false)
 
+    /** How far a download is, in the place of the notice it was started from; [downloadResult] takes its place. Gone by itself if the download is cut off */
+    @SuppressLint("MissingPermission")
     fun downloadProgress(letterId: String, name: String, percent: Int) {
         if (!allowed) return
         nm.notify(

@@ -69,7 +69,10 @@ fun frameOf(text: String): Frame {
     if (text == "pong") return Frame.Pong
     val o = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return Frame.Other
     o["end"]?.jsonPrimitive?.contentOrNull?.let { return Frame.End(it) }
-    return if (o["type"]?.jsonPrimitive?.contentOrNull == "new") Frame.New(o["seq"]?.jsonPrimitive?.longOrNull) else Frame.Other
+    return when (o["type"]?.jsonPrimitive?.contentOrNull) {
+        "new" -> Frame.New(o["seq"]?.jsonPrimitive?.longOrNull)
+        else -> Frame.Other
+    }
 }
 
 private val RECONNECT_MS = longArrayOf(1_000, 2_000, 5_000, 15_000, 30_000, 60_000, 120_000, 300_000)

@@ -34,9 +34,10 @@ fun errorMessage(code: String?, data: JsonObject, status: Int, nowMs: Long = Clo
     return when {
         code == "PAYLOAD_TOO_LARGE" && field == "size" && limit != null && limit > 0 -> Message("tooLarge", listOf(mb(limit)))
         // Today's uploads and downloads have their own daily limits and say so (today's sends have no field)
+        code == "RATE_LIMITED" && window == "day" && field == "renames" -> Message("rateDayRenames")
         code == "RATE_LIMITED" && window == "day" -> {
             val back = clock(data.long("retry_after") ?: 0, nowMs)
-            Message(when (field) { "uploads" -> "rateDayUploads"; "downloads" -> "rateDayDownloads"; else -> "rateDay" }, listOf(back))
+            Message(when (field) { "uploads" -> "rateDayUploads"; "downloads" -> "rateDayDownloads"; "pairings" -> "rateDayPairings"; else -> "rateDay" }, listOf(back))
         }
         code == "RATE_LIMITED" && window == "hour" -> Message("rateHour")
         // Accounts per network per day: say when it opens again (the service counts by UTC day, shown in the phone's own clock)
@@ -44,6 +45,8 @@ fun errorMessage(code: String?, data: JsonObject, status: Int, nowMs: Long = Clo
         // When the service says when the oldest item expires, so does this: waiting has an end
         code == "QUOTA_EXCEEDED" && field == "items" -> data.long("frees_in")?.let { Message("quotaItemsIn", listOf(it.toString())) } ?: Message("quotaItems")
         code == "QUOTA_EXCEEDED" && field == "bytes" -> data.long("frees_in")?.let { Message("quotaBytesIn", listOf(it.toString())) } ?: Message("quotaBytes")
+        // Only what the free plan shares is used up: Paid goes on, and the answer brings the way to it
+        code == "GLOBAL_CIRCUIT_OPEN" && data.str("scope") == "free" -> Message("freeFull")
         code == "DEVICE_REVOKED" && data.str("reason") == "replaced" -> Message("revokedReplaced")
         code != null && code in Strings.EN.errors -> Message("errors.$code")
         else -> Message("httpFailed", listOf(status.toString()))
@@ -79,12 +82,14 @@ class Strings private constructor(
     companion object {
         val EN = Strings(
             errors = mapOf(
-                "INVALID_TOKEN" to "Invalid token — pair again",
+                "INVALID_TOKEN" to "This device is no longer signed in — join again",
                 "DEVICE_REVOKED" to "This device was removed — join again",
                 "SCOPE_INSUFFICIENT" to "This token can only send",
                 "DEVICE_LIMIT_REACHED" to "Device limit reached — remove a device first",
-                "PAIRING_CODE_INVALID" to "Invalid pairing code",
+                "PAIRING_CODE_INVALID" to "This pairing code is invalid or already used. Check the device list on the device that showed it, then make a new code.",
                 "PAIRING_CODE_EXPIRED" to "Pairing code expired — generate a new one",
+                "PURCHASE_UNRECOVERABLE" to "We can’t find a receipt that would bring your purchase back later, so the account was not deleted. Write to support@dropit.smart-kits.xyz and we’ll delete it with you",
+                "SUBSCRIPTION_ACTIVE" to "Your subscription still renews. Cancel it in the web inbox first (Devices → Manage subscription), then delete the account",
                 "RATE_LIMITED" to "Sending too fast",
                 "SIGNUP_LIMITED" to "Too many accounts were created on this network today. Join an existing account with a pairing code, or try again tomorrow",
                 "PAIRING_LIMITED" to "Too many wrong pairing codes from this network today. Check the code on the other device and try again tomorrow",
@@ -92,6 +97,10 @@ class Strings private constructor(
                 "QUOTA_EXCEEDED" to "Your space is full — wait for old items to expire",
                 "PAYLOAD_TOO_LARGE" to "Too large for your plan",
                 "GLOBAL_CIRCUIT_OPEN" to "dropit is not taking new items right now — try again later",
+                "INVALID_REQUEST" to "The service did not accept this. Update the app and try again",
+                "NOT_FOUND" to "This is no longer there",
+                "INTERNAL" to "dropit had a problem — try again in a moment",
+                "SCHEMA_OUTDATED" to "dropit is being updated — try again in a few minutes",
                 "BLOB_UNAVAILABLE" to "Files can't be sent right now — try again later",
                 "TARGET_UNAVAILABLE" to "Those devices are no longer on the account",
                 "ITEM_EXPIRED" to "This one has expired",
@@ -101,6 +110,7 @@ class Strings private constructor(
                 "offlineSlow" to "The connection is too slow — no answer came in time. Try again",
                 "offlineConnect" to "Could not connect to the service. Check the network and try again",
                 "offlineDns" to "Could not find the service. Check the network and try again",
+                "freeFull" to "Free is at capacity right now — try again later. Paid isn’t affected.",
                 "rateHour" to "Sending too fast this hour — try again in a little while",
                 "quotaItems" to "Too many items are waiting — wait for old ones to expire",
                 "quotaBytes" to "Your space is full — wait for old items to expire",
@@ -115,6 +125,8 @@ class Strings private constructor(
                 "tooLarge" to { a -> "Over the ${a[0]} limit for one item" },
                 "rateDay" to { a -> "All of today's sends are used — sending picks up again at ${a[0]}" },
                 "signupLimitedAt" to { a -> "This network has made its ${a[1]} accounts for today. Join an existing account with a pairing code, or try again after ${a[0]}" },
+                "rateDayRenames" to { _ -> "Device names were changed too many times today — try again tomorrow" },
+                "rateDayPairings" to { a -> "This account has added as many devices as it can today — try again after ${a[0]}" },
                 "rateDayUploads" to { a -> "Today's file uploads are used up — back at ${a[0]}" },
                 "rateDayDownloads" to { a -> "Today's downloads are used up — they pick up again at ${a[0]}" },
                 "quotaItemsIn" to { a -> "Too many items are waiting — the oldest expires in ${spanEn(a[0].toLong())} and frees up room" },
@@ -129,12 +141,14 @@ class Strings private constructor(
 
         val ZH = Strings(
             errors = mapOf(
-                "INVALID_TOKEN" to "token 无效，请重新配对",
+                "INVALID_TOKEN" to "这台设备已不在账号中，请重新加入",
                 "DEVICE_REVOKED" to "这台设备已被移除，请重新加入",
                 "SCOPE_INSUFFICIENT" to "这个 token 只能投递",
                 "DEVICE_LIMIT_REACHED" to "设备数已达上限，先移除一台",
-                "PAIRING_CODE_INVALID" to "配对码无效",
+                "PAIRING_CODE_INVALID" to "配对码无效或已被使用。请在显示配对码的设备上查看设备列表，再重新生成。",
                 "PAIRING_CODE_EXPIRED" to "配对码已过期，请重新生成",
+                "PURCHASE_UNRECOVERABLE" to "没有找到以后能找回这笔购买的收据，账号没有删除。请写信到 support@dropit.smart-kits.xyz，我们协助你删除",
+                "SUBSCRIPTION_ACTIVE" to "订阅还在自动续费。请先在网页收件箱的「设备 → 管理订阅」里取消，再删除账号",
                 "RATE_LIMITED" to "投递过于频繁",
                 "SIGNUP_LIMITED" to "这个网络今天建的账号太多了。可以用配对码加入已有账号，或者明天再试",
                 "PAIRING_LIMITED" to "这个网络今天输错配对码的次数太多了。核对一下另一台设备上的码，明天再试",
@@ -142,6 +156,10 @@ class Strings private constructor(
                 "QUOTA_EXCEEDED" to "空间已满，等旧内容过期",
                 "PAYLOAD_TOO_LARGE" to "超过了当前套餐的单条上限",
                 "GLOBAL_CIRCUIT_OPEN" to "dropit 暂时不收新内容，稍后再试",
+                "INVALID_REQUEST" to "服务没有接受这次请求，请更新 App 后再试",
+                "NOT_FOUND" to "内容已经不在了",
+                "INTERNAL" to "dropit 出了问题，请稍后再试",
+                "SCHEMA_OUTDATED" to "dropit 正在更新，请过几分钟再试",
                 "BLOB_UNAVAILABLE" to "文件暂时投不了，稍后再试",
                 "TARGET_UNAVAILABLE" to "选的设备已不在这个账号里",
                 "ITEM_EXPIRED" to "这一条已经过期",
@@ -151,6 +169,7 @@ class Strings private constructor(
                 "offlineSlow" to "网络太慢，没等到回应。再试一次",
                 "offlineConnect" to "连不上服务，请检查网络后再试",
                 "offlineDns" to "找不到服务，请检查网络后再试",
+                "freeFull" to "免费版的公共容量暂时用完了，请稍后再试。付费版不受影响。",
                 "rateHour" to "这一小时投得太快了，稍后再试",
                 "quotaItems" to "排队等收的内容太多了，等旧内容过期",
                 "quotaBytes" to "空间已满，等旧内容过期",
@@ -165,6 +184,8 @@ class Strings private constructor(
                 "tooLarge" to { a -> "超过了单条上限 ${a[0]}" },
                 "rateDay" to { a -> "今天的投递次数用完了，${a[0]} 起可以接着投" },
                 "signupLimitedAt" to { a -> "这个网络今天已经建了 ${a[1]} 个账号，到上限了。可以用配对码加入已有账号，或者 ${a[0]} 以后再试" },
+                "rateDayRenames" to { _ -> "今天改名的次数到上限了，明天再试" },
+                "rateDayPairings" to { a -> "这个账号今天加入的设备已经够多了，${a[0]} 以后再试" },
                 "rateDayUploads" to { a -> "今天的文件上传次数用完了，${a[0]} 恢复" },
                 "rateDayDownloads" to { a -> "今天的下载次数用完了，${a[0]} 恢复" },
                 "quotaItemsIn" to { a -> "排队等收的内容太多了，最早的一条${spanZh(a[0].toLong())}后到期，到时自动腾出位置" },

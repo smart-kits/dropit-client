@@ -23,11 +23,12 @@ object UpgradeFrom {
     const val WALL = "wall"
     const val SHARE = "share"
     const val NOTICE = "notice"
+    const val PROMO = "promo"
     const val TRIAL_CARD = "trial_card"
     const val DEVICES = "devices"
 
     /** The limits a plan can lift; anything else is left out of the request */
-    val WHYS = setOf("per_day", "queue", "space", "file_size", "devices", "realtime", "uploads", "downloads", "kept", "account")
+    val WHYS = setOf("per_day", "queue", "space", "file_size", "devices", "realtime", "uploads", "downloads", "kept", "busy", "account")
 
     fun why(w: String?): String? = w?.takeIf { it in WHYS }
 }
@@ -37,6 +38,8 @@ const val PRIVACY_URL = "$DEFAULT_ENDPOINT/privacy"
 
 /** The page that lists every client, the one for this device recommended: where a new device gets dropit */
 const val INSTALL_URL = "$DEFAULT_ENDPOINT/#install"
+/** Where an AI app in the cloud (ChatGPT, Claude) connects to the account */
+const val CONNECT_URL = "$DEFAULT_ENDPOINT/mcp"
 const val SOURCE_URL = "https://github.com/smart-kits/dropit-client"
 
 /** What a pairing QR code holds: the page that opens the right client with the code filled in */
@@ -66,6 +69,7 @@ data class RequestSpec(
     val body: JsonObject? = null,
     val auth: Boolean = true,
     val contentType: String? = if (body != null) "application/json" else null,
+    val headers: List<Pair<String, String>> = emptyList(),
 ) {
     /** Path with the query, percent-encoded */
     val target: String
@@ -95,8 +99,8 @@ object Requests {
     /** A tiny static file on the service's own address: asked for only to have a connection open by the time something is sent */
     fun warm() = RequestSpec("GET", "/ping.txt", auth = false)
 
-    /** Text or a link. `meta` must already fit ([fitMeta]). */
-    fun ingestText(kind: String, raw: String, meta: Meta?, clientTs: Long, to: List<String>? = null) = RequestSpec(
+    /** Text or a link. `meta` must already fit ([fitMeta]). [once]: as for a file, so words whose answer was lost on the way are not kept twice */
+    fun ingestText(kind: String, raw: String, meta: Meta?, clientTs: Long, to: List<String>? = null, once: String? = null) = RequestSpec(
         "POST", "/v1/ingest",
         body = buildJsonObject {
             put("kind", kind)
@@ -106,12 +110,14 @@ object Requests {
             if (meta != null && !meta.isEmpty) put("meta", json.encodeToJsonElement(meta))
             // Only some of the devices: named. Everyone is the absence of `to`, so a device that joins later is included
             if (!to.isNullOrEmpty()) put("to", JsonArray(to.map(::JsonPrimitive)))
+            if (once != null) put("once", once)
         },
     )
 
     /** One file in one request; its bytes are the body. The service names it by time and type when there is no `name`. */
-    /** [once]: this one send's own number, the same for every try, so a file whose answer was lost on the way is not kept twice */
-    fun ingestFile(name: String?, mime: String?, group: Group?, from: From?, to: List<String>? = null, once: String? = null) = RequestSpec(
+    /** [once]: this one send's own number, the same for every try, so a file whose answer was lost on the way is not kept twice.
+     *  [sum]: of its bytes, so that two files with one name and one size are still told apart */
+    fun ingestFile(name: String?, mime: String?, group: Group?, from: From?, to: List<String>? = null, once: String? = null, ask: String? = null, note: String? = null, sum: String? = null) = RequestSpec(
         "POST", "/v1/ingest/file",
         query = buildList {
             add("source" to SOURCE)
@@ -125,8 +131,11 @@ object Requests {
             }
             if (!to.isNullOrEmpty()) add("to" to to.joinToString(","))
             if (once != null) add("once" to once)
+            if (ask != null) add("ask" to ask)
         },
         contentType = mime?.ifBlank { null } ?: "application/octet-stream",
+        // Not in the address: addresses end up in logs
+        headers = listOfNotNull(note?.let { "x-dropit-note" to encode(it) }, sum?.let { "x-dropit-sum" to it }),
     )
 
     fun claim(code: String, deviceName: String, deviceKey: String?, previousToken: String?) = RequestSpec(
@@ -150,7 +159,16 @@ object Requests {
         },
     )
 
-    fun revoke(deviceId: String) = RequestSpec("DELETE", "/v1/devices/${encode(deviceId)}")
+    /** [notMine]: a device that came in with a code meant for another; a pairing code still valid is cancelled with it, so it can't return with one it made */
+    fun revoke(deviceId: String, notMine: Boolean = false) =
+        RequestSpec("DELETE", "/v1/devices/${encode(deviceId)}" + if (notMine) "?revoke_codes=1" else "")
+
+    /** Another name for a device, as every list shows it */
+    fun rename(deviceId: String, name: String) =
+        RequestSpec("PUT", "/v1/devices/${encode(deviceId)}/name", body = buildJsonObject { put("name", name) })
+
+    /** Everything the account holds goes, every device with it. The service wants the word spelled out, so that no stray request does it */
+    fun deleteAccount() = RequestSpec("POST", "/v1/account/delete", body = buildJsonObject { put("confirm", "delete") })
 
     /** A pairing code for another device; `replace` picks which device it takes the place of when slots are full */
     fun pair(replace: String? = null) = RequestSpec(

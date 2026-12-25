@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import androidx.work.WorkManager
 import xyz.smart_kits.dropit.App
 import xyz.smart_kits.dropit.R
+import xyz.smart_kits.dropit.app
 import xyz.smart_kits.dropit.shared.Targets
 import xyz.smart_kits.dropit.ui.MainActivity
 import xyz.smart_kits.dropit.ui.targetText
@@ -49,15 +50,40 @@ class Notes(private val context: Context) {
         get() = nm.areNotificationsEnabled() && (Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
 
+    /** A notification about something that is about to go comes through */
+    val canHold: Boolean
+        get() = allowed && nm.getNotificationChannel(App.CHANNEL_ASK)?.importance != android.app.NotificationManager.IMPORTANCE_NONE
+
+    /**
+     * It goes in a moment (see Hold): comes down over the app it was shared from, where a note can be written beside it.
+     * Left alone, or pushed away, it goes, and this goes too. For phones where dropit may not draw over other apps; there a strip does the same.
+     */
+    fun holding(jobId: String, what: String) = post(
+        jobId,
+        note(App.CHANNEL_ASK)
+            .setContentTitle(context.getString(R.string.hold_title))
+            .setContentText(what)
+            .setAutoCancel(true)
+            .setContentIntent(xyz.smart_kits.dropit.entry.NoteActivity.open(context, jobId, what))
+            .addAction(NotificationCompat.Action.Builder(R.drawable.ic_note, context.getString(R.string.note_add), xyz.smart_kits.dropit.entry.NoteActivity.open(context, jobId, what)).build())
+            .build(),
+    )
+
+    /** What was shared is the person's own: on the lock screen only the app's name shows */
+    private fun note(channel: String) = NotificationCompat.Builder(context, channel)
+        .setSmallIcon(R.drawable.ic_tile)
+        .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+
     private fun base() = NotificationCompat.Builder(context, App.CHANNEL_SEND)
         .setSmallIcon(R.drawable.ic_tile)
         .setContentTitle(context.getString(R.string.app_name))
 
     /**
      * The note while a drop goes out: what is being sent ("Sending 3 photos"), and under it who it goes to and how far ("→ All · 2 / 3"),
-     * with a bar and Cancel
+     * with a bar and Cancel: a batch of videos takes long enough to stop, and may be going over mobile data. Swiped away, it is only out of
+     * the way: it does not come back for this drop ([SendWorker.putAway]), and the sending goes on.
      */
-    fun progress(jobId: String, k: Int, n: Int, workId: UUID): Notification {
+    fun progress(jobId: String, k: Int, n: Int, workId: UUID, percent: Int? = null): Notification {
         val cancel = WorkManager.getInstance(context).createCancelPendingIntent(workId)
         val job = runCatching { Outbox(context).load(jobId) }.getOrNull()
         val count = job?.files?.count { it.copied } ?: 0
@@ -67,12 +93,12 @@ class Notes(private val context: Context) {
             else -> context.resources.getQuantityString(R.plurals.card_n_files, count, count)
         }
         val to = if (job == null) null else "→ " + targetText(context, Targets(job.to, job.toNames))
-        val line = listOfNotNull(to, if (n > 1) context.getString(R.string.progress_k_of_n, k, n) else null).joinToString(" · ")
+        val line = listOfNotNull(to, if (n > 1) context.getString(R.string.progress_k_of_n, k, n) else null, percent?.let { "$it%" }).joinToString(" · ")
         return base()
             .setContentTitle(if (what == null) context.getString(R.string.card_sending) else context.getString(R.string.card_sending_what, what))
             .setContentText(line.ifEmpty { if (n > 1) context.getString(R.string.sending_n, k, n) else context.getString(R.string.sending) })
-            .setProgress(n, k, n <= 1)
-            .setOngoing(true)
+            .setProgress(if (percent != null) 100 else n, percent ?: k, percent == null && n <= 1)
+            .setDeleteIntent(SendActions.putAway(context, jobId))
             .setSilent(true)
             .addAction(0, context.getString(R.string.action_cancel), cancel)
             .build()
@@ -118,16 +144,43 @@ class Notes(private val context: Context) {
         post(jobId, b.build())
     }
 
+    /**
+     * The one thing to do about a send that failed, the same as a tap on its note does, for where there are no notes: its name and the doing of it.
+     * True when the send is on its way again, false when dropit was opened for it
+     */
+    fun next(jobId: String, retry: Boolean, rejoin: Boolean, upgrade: String?, toAll: Boolean, why: String?): Pair<String, () -> Boolean>? = when {
+        toAll -> context.getString(R.string.action_send_all) to { SendActions.toAll(context, jobId).send(); true }
+        rejoin -> context.getString(R.string.action_rejoin) to { context.startActivity(opening()); false }
+        upgrade != null && xyz.smart_kits.dropit.BuildConfig.PAYMENTS ->
+            context.getString(R.string.action_upgrade) to { context.startActivity(opening(MainActivity.SHOW_CHECKOUT, why)); false }
+        retry -> context.getString(R.string.action_retry) to { SendActions.retry(context, jobId).send(); true }
+        else -> null
+    }
+
+    /** No connection: it is kept and goes by itself. Nothing to do, so it makes no sound and its one button is for trying right now */
+    fun waiting(jobId: String, text: String) = post(
+        jobId,
+        base().setContentTitle(context.getString(R.string.waits_title)).setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setSilent(true).setAutoCancel(true).setContentIntent(open())
+            .addAction(0, context.getString(R.string.action_try_now), SendActions.retry(context, jobId))
+            .build(),
+    )
+
+    /** This phone is not on the account any more ([why], in a sentence); a tap opens the page for joining */
+    fun signedOut(why: String) = post(SIGNED_OUT, base().setContentTitle(why).setAutoCancel(true).setContentIntent(open()).build())
+
     fun cancel(jobId: String) = nm.cancel(idFor(jobId))
 
     private fun open(show: String? = null, why: String? = null) = PendingIntent.getActivity(
-        context, "$show/$why".hashCode(),
+        context, "$show/$why".hashCode(), opening(show, why), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    private fun opening(show: String? = null, why: String? = null) =
         Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply {
             if (show != null) putExtra(MainActivity.SHOW, show)
             if (why != null) putExtra(MainActivity.WHY, why)
-        },
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-    )
+        }
 
     @SuppressLint("MissingPermission")
     private fun post(jobId: String, n: Notification) {
@@ -142,6 +195,7 @@ class Notes(private val context: Context) {
     }
 
     companion object {
+        const val SIGNED_OUT = "signed-out"
         fun idFor(jobId: String) = jobId.hashCode()
 
         /**

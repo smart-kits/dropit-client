@@ -24,6 +24,7 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import xyz.smart_kits.dropit.BuildConfig
 import xyz.smart_kits.dropit.Store
+import xyz.smart_kits.dropit.app
 import xyz.smart_kits.dropit.shared.ApiError
 import xyz.smart_kits.dropit.shared.Channel
 import xyz.smart_kits.dropit.shared.DropitClient
@@ -36,6 +37,7 @@ import xyz.smart_kits.dropit.shared.OfflineError
 import xyz.smart_kits.dropit.shared.Requests
 import xyz.smart_kits.dropit.shared.STALE_MS
 import xyz.smart_kits.dropit.shared.canTakeTicket
+import xyz.smart_kits.dropit.shared.endpointList
 import xyz.smart_kits.dropit.shared.failedInARow
 import xyz.smart_kits.dropit.shared.frameOf
 import xyz.smart_kits.dropit.shared.msUntilUtcMidnight
@@ -247,7 +249,7 @@ class Live(
 
     /** One connection, from opening to its end */
     private suspend fun connect(ticket: String): Closed {
-        val base = (store.endpoints()?.firstOrNull() ?: BuildConfig.ENDPOINTS.split(',').first()).trimEnd('/')
+        val base = endpointList(store.endpoints(), BuildConfig.ENDPOINTS.split(',')).first().trimEnd('/')
         val done = CompletableDeferred<Closed>().also { closing = it }
         val openedAt = AtomicLong(0)
         val lastHeard = AtomicLong(SystemClock.elapsedRealtime())
@@ -258,6 +260,7 @@ class Live(
                 openedAt.set(SystemClock.elapsedRealtime())
                 lastHeard.set(openedAt.get())
                 receiving.liveStatus(connected = true, retryAtMs = null)
+                context.app.sendHeld()
                 // Whatever came while there was no connection
                 scope?.launch { receiving.liveCatchUp("reconnect") }
             }

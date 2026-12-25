@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -73,6 +74,8 @@ class Dest(val words: TargetWords, val count: Int)
  * part, and it is the whole block. The block takes the height it is given (the writing box's) and is [wide] 96 dp, a little more on a
  * narrow screen or a large text size, where the words shorten: no arrow, a devices icon and a count, no paper plane.
  *
+ * [wide]: the block lies across the whole width under the writing: the same two parts side by side, the red one taking what the other leaves.
+ *
  * States: pressed (a deeper red, pressed in from the top, the block sinks 2 dp and its shadow shrinks); [busy] (a turning ring and
  * "Sending…" in the red part, a thin bar along the bottom edge, the lower part greyed and dead); [sentText] (the red part turns green for
  * a moment: a check and what was said).
@@ -81,7 +84,7 @@ class Dest(val words: TargetWords, val count: Int)
 @Composable
 fun SplitSend(
     busy: Boolean, dest: Dest?, onSend: () -> Unit, onChoose: () -> Unit, modifier: Modifier = Modifier,
-    sentText: String? = null, progress: Float? = null,
+    sentText: String? = null, progress: Float? = null, wide: Boolean = false,
 ) {
     val c = ink
     val config = LocalConfiguration.current
@@ -111,7 +114,7 @@ fun SplitSend(
     val chooseName = stringResource(R.string.dest_pick_desc, where)
 
     BoxWithConstraints(
-        modifier.width(sendBlockWidth())
+        modifier.then(if (wide) Modifier.fillMaxWidth() else Modifier.width(sendBlockWidth()))
             .graphicsLayer { if (pressed) { translationY = 2.dp.toPx(); scaleX = .99f; scaleY = .99f } }
             .shadow(if (pressed) 2.dp else 8.dp, shape, ambientColor = glow.copy(alpha = .5f), spotColor = glow.copy(alpha = .65f))
             .clip(shape),
@@ -119,9 +122,9 @@ fun SplitSend(
         // Sending at once is the common thing and choosing devices the rare one: the lower part is a slim 36 dp (a little more at large text
         // sizes, never more than 40 % of the block), and the red part keeps the rest (72 dp of a 108 dp block)
         val lowerH = (36.dp + 8.dp * (fs - 1f).coerceIn(0f, 1f)).coerceAtMost(maxHeight * 0.4f)
-        Column(Modifier.fillMaxWidth().height(maxHeight)) {
+        val send: @Composable (Modifier) -> Unit = { place ->
             Box(
-                Modifier.weight(1f).fillMaxWidth()
+                place
                     .background(Brush.verticalGradient(listOf(top.first, top.second)))
                     .then(if (pressed) Modifier.drawBehind { drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .3f), Color.Transparent), endY = 12.dp.toPx())) } else Modifier)
                     .combinedClickable(
@@ -131,48 +134,63 @@ fun SplitSend(
                     .semantics { contentDescription = sendName },
                 contentAlignment = Alignment.Center,
             ) {
+                // Lying down there is room for one line only, so what stands one above the other is side by side
+                @Composable
+                fun Pair(content: @Composable () -> Unit) {
+                    if (wide) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { content() }
+                    else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
+                }
                 when {
-                    busy -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    busy -> Pair {
                         Spinner(Color.White, 20.dp)
-                        Txt(stringResource(R.string.sending), sans(13.5.sp, FontWeight.SemiBold, lineHeight = 15.sp), Color.White, maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(horizontal = 4.dp))
+                        Txt(stringResource(R.string.sending), sans(13.5.sp, FontWeight.SemiBold, lineHeight = 15.sp), Color.White, maxLines = if (wide) 1 else 2, align = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(horizontal = 4.dp))
                     }
-                    sent -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    sent -> Pair {
                         Glyph(Icons.Check, Color.White, size = 22.dp)
                         Txt(sentText!!, sans(14.sp, FontWeight.SemiBold, lineHeight = 15.sp), Color.White, maxLines = 1)
                     }
                     else -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (!narrow) Glyph(Icons.Send, Color.White, size = 21.dp)
+                        if (wide || !narrow) Glyph(Icons.Send, Color.White, size = 21.dp)
                         Txt(stringResource(R.string.label_send).uppercase(), label(capped(21f, 27f), tracking = .08.em), Color.White, maxLines = 1)
                     }
                 }
             }
+        }
+        val choose: @Composable (Modifier) -> Unit = { place ->
             if (dest != null) {
                 val tint = if (sent) Color(0xFF1F7A4D) else c.navy
                 val fill = tint.copy(alpha = if (sent) .15f else if (c.dark) .22f else .14f).compositeOver(c.paper)
                 val seam = Color.White.copy(alpha = if (c.dark) .18f else .75f)
                 Box(
-                    Modifier.fillMaxWidth().height(lowerH).background(fill).alpha(if (busy) .45f else 1f)
-                        .drawBehind { drawRect(seam, Offset.Zero, Size(size.width, 1.5.dp.toPx())) }
+                    place.background(fill).alpha(if (busy) .45f else 1f)
+                        .drawBehind { if (wide) drawRect(seam, Offset.Zero, Size(1.5.dp.toPx(), size.height)) else drawRect(seam, Offset.Zero, Size(size.width, 1.5.dp.toPx())) }
                         .combinedClickable(enabled = !busy, role = Role.Button, onClick = onChoose)
                         .semantics { contentDescription = chooseName },
                     contentAlignment = Alignment.Center,
                 ) {
                     // A devices icon and where it goes ("All", "Mac, Pixel", "2 devices"; just the count on a narrow screen), and a small low-contrast
                     // arrow that says it opens
-                    Row(Modifier.padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.padding(horizontal = if (wide) 14.dp else 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         val style = sans(capped(13.5f, 17f), FontWeight.SemiBold, lineHeight = 17.sp).copy(fontFeatureSettings = "tnum")
                         Glyph(Icons.Devices, tint, size = 16.dp)
                         val text = when {
                             dest.words is TargetWords.All -> stringResource(R.string.target_all)
-                            narrow -> dest.count.toString()
+                            narrow && !wide -> dest.count.toString()
                             dest.words is TargetWords.Names -> dest.words.text
                             else -> pluralStringResource(R.plurals.target_count, dest.count, dest.count)
                         }
                         Txt(text, style, tint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        if (!narrow) Glyph(Icons.ChevronDown, tint.copy(alpha = .6f), size = 12.dp)
+                        if (wide || !narrow) Glyph(Icons.ChevronDown, tint.copy(alpha = .6f), size = 12.dp)
                     }
                 }
             }
+        }
+        if (wide) Row(Modifier.fillMaxWidth().height(maxHeight)) {
+            send(Modifier.weight(1f).fillMaxHeight())
+            choose(Modifier.widthIn(min = 96.dp, max = this@BoxWithConstraints.maxWidth * .45f).fillMaxHeight())
+        } else Column(Modifier.fillMaxWidth().height(maxHeight)) {
+            send(Modifier.weight(1f).fillMaxWidth())
+            choose(Modifier.fillMaxWidth().height(lowerH))
         }
         // A thin bar along the bottom edge while it goes: how far when that is known, otherwise one that moves
         if (busy && progress != null) {

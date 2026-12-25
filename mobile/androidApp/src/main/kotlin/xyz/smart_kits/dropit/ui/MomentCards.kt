@@ -21,8 +21,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.text.DateFormat
+import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Locale
 import xyz.smart_kits.dropit.BuildConfig
 import xyz.smart_kits.dropit.Me
 import xyz.smart_kits.dropit.R
@@ -46,19 +47,11 @@ import xyz.smart_kits.dropit.ui.theme.sans
 /** The pieces of one card: a title, a sentence or two, optionally a line of ticked phrases (what Paid keeps), up to two buttons (the first is the main one) and a line of small print */
 private class CardParts(val title: String?, val text: String, val perks: List<String>? = null, val primary: Pair<String, () -> Unit>? = null, val primaryLoading: Boolean = false, val secondary: Pair<String, () -> Unit>? = null, val fine: String? = null)
 
-/** "Days, items, devices" for the trial's last days: the parts that are known, in the sentence that fits them; null when there is nothing to say */
+/** How much was sent, and in how many days while the trial lasts: only what was counted; null when there is nothing to say */
 @Composable
 private fun enjoyedSentence(e: Enjoyed): String? {
-    val d = e.days; val i = e.items; val v = e.devices
-    return when {
-        d != null && i != null && v != null -> pluralStringResource(R.plurals.mo_enjoy_a, i, d, i, v)
-        d != null && i != null -> pluralStringResource(R.plurals.mo_enjoy_b, i, d, i)
-        d != null && v != null -> stringResource(R.string.mo_enjoy_c, d, v)
-        i != null && v != null -> pluralStringResource(R.plurals.mo_enjoy_d, i, i, v)
-        i != null -> pluralStringResource(R.plurals.mo_enjoy_e, i, i)
-        v != null -> stringResource(R.string.mo_enjoy_f, v)
-        else -> null
-    }
+    val d = e.days; val i = e.items ?: return null
+    return if (d != null) pluralStringResource(R.plurals.mo_enjoy_b, i, d, i) else pluralStringResource(R.plurals.mo_enjoy_e, i, i)
 }
 
 /**
@@ -129,6 +122,14 @@ internal fun HomeMomentCard(card: Card, me: Me, now: Long, onDismiss: () -> Unit
             primary = if (payOpen) stringResource(R.string.mo_reopen) to { go(Screen.Plans(from = UpgradeFrom.NOTICE)) } else null,
             fine = me.paidGraceUntil?.let { stringResource(R.string.mo_p2_kept, formatDate(it)) },
         )
+        CardKind.PROMO -> {
+            val promo = plans.catalog.value?.promoAt(now)
+            val zh = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "zh"
+            CardParts(
+                null, promo?.let { stringResource(R.string.mo_promo, if (zh) it.zh else it.en, formatDate(it.until)) }.orEmpty(),
+                primary = if (payOpen) stringResource(R.string.mo_promo_see) to { go(Screen.Plans(from = UpgradeFrom.PROMO)) } else null,
+            )
+        }
         CardKind.P4 -> {
             val sub = when {
                 me.paidKind == "life" -> stringResource(R.string.mo_p4_life)
@@ -179,7 +180,7 @@ internal fun NearNote(v: NearView, now: Long, go: (Screen) -> Unit, modifier: Mo
     Column(modifier) {
         when (v.near.kind) {
             NearKind.ITEMS, NearKind.ITEMS_WARN -> {
-                val back = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(nextUtcMidnight(now)))
+                val back = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(nextUtcMidnight(now)))
                 Txt(stringResource(R.string.mo_n1, v.today, v.perDay, back), style, c.dim)
                 if (v.near.kind == NearKind.ITEMS_WARN) {
                     val paidText = stringResource(R.string.mo_n1_paid, plans.paid.perDay)

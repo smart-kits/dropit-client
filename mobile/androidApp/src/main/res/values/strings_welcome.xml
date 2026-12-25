@@ -27,6 +27,7 @@
     <string name="add_joined_replaced">It took the place of %1$s.</string>
     <string name="add_another">Add another device</string>
     <string name="dev_default_head">"This phone sends to by default: "</string>
+    <string name="dev_remove_app_body">It can no longer read what your devices sent, or send to them. To use it again, connect dropit again in that app.</string>
     <string name="dev_remove_body">It leaves the account and stops sending and receiving; to use it again it has to join again. Other devices are not affected.</string>
     <string name="sign_out_body">After you sign out, this device stops sending and receiving. The lists in the app are cleared and the default send-to goes back to all; files already saved on this phone and your other settings stay. Join again to carry on.</string>
     <!-- The send button: where it goes, and what the two parts are called for a screen reader -->

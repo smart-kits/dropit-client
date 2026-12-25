@@ -1,6 +1,8 @@
 package xyz.smart_kits.dropit
 
 import android.annotation.SuppressLint
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import android.content.Context
 import android.os.Build
@@ -21,6 +23,7 @@ import xyz.smart_kits.dropit.shared.OfflineError
 import xyz.smart_kits.dropit.shared.Requests
 import xyz.smart_kits.dropit.shared.createAccount
 import xyz.smart_kits.dropit.shared.deviceKey
+import xyz.smart_kits.dropit.shared.sameAccount
 
 /** What `/v1/me` says, as far as this app uses it */
 data class Me(
@@ -102,6 +105,8 @@ class Account(
     private val context: Context, private val store: Store, private val client: DropitClient,
     /** The account on this phone is not (known to be) the one before it: what was kept of the old one (letters, devices) goes */
     private val onOtherAccount: () -> Unit = {},
+    /** It may be the same account, but this phone can't tell: what was kept stays to be seen, and nothing of it goes out by itself */
+    private val onUnsureAccount: () -> Unit = {},
 ) {
     val signedIn: Boolean get() = store.tokenNow() != null
 
@@ -147,7 +152,14 @@ class Account(
     private fun signIn(a: Answer, continued: Boolean) {
         // Signed out from outside (the key was refused) the screen goes to the join page at once and nothing is cleaned there, so the
         // cleaning happens here, at the join: before the new key is written, so nothing of the old account is shown under the new one
-        if (!continued) onOtherAccount()
+        // An old key was sent along, but the code was another account's: that shows only in the answer
+        val user = a.str("user_id")
+        when (sameAccount(continued, store.userId, user)) {
+            false -> onOtherAccount()
+            null -> onUnsureAccount()
+            true -> {}
+        }
+        store.userId = user
         store.signedIn(a.str("token") ?: error("no token in answer"), a.str("device_id") ?: "")
     }
 
@@ -156,11 +168,24 @@ class Account(
      * Offline, it can't be removed now; the key is kept as previous_token either way, so joining again
      * on this phone takes this device's place.
      */
-    suspend fun signOut() {
+    suspend fun signOut() = leaving {
         // Bounded: on a slow or half-dead connection the request could otherwise hold the screen for a minute. Not removed in time
         // is the same as offline: the key is kept as previous_token below, and joining again takes this device's place
         store.deviceId?.let { id -> withTimeoutOrNull(SIGN_OUT_WAIT_MS) { runCatching { client.send(Requests.revoke(id)) } } }
         store.forget()
+    }
+
+    /** Delete the account and everything on it from the service, then leave it here. Fails when the service did not do it: nothing changes then */
+    suspend fun delete() = leaving {
+        client.send(Requests.deleteAccount())
+        store.forget()
+    }
+
+    /** Seen through to the end: the first screen may take over (and end the one that asked) as soon as the key is refused */
+    private suspend fun leaving(work: suspend () -> Unit) = withContext(NonCancellable) {
+        store.leaving = true
+        // What was kept of the account goes with it: the letters and the devices
+        try { work(); onOtherAccount() } finally { store.leaving = false }
     }
 
     /** The largest single item the plan takes, as last kept on this phone; null when not known. Reads only what is kept: never asks the service */

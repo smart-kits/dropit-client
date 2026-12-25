@@ -14,8 +14,10 @@ import kotlinx.serialization.json.longOrNull
 
 /** Where the version file is, below the service address: a plain static file */
 const val UPDATE_PATH = "/downloads/android.json"
-/** The version file is read at most this often */
-const val UPDATE_CHECK_MS = 20L * 3_600_000
+/** The version file is read at most this often: it is a small static file, and it is only read when the person opens the app */
+const val UPDATE_CHECK_MS = 3_600_000L
+/** After "Later", the same version is not offered again for this long */
+const val UPDATE_LATER_MS = 24L * 3_600_000
 
 /**
  * What the version file says.
@@ -82,6 +84,10 @@ fun updateFor(info: UpdateInfo, installedCode: Int): UpdateVerdict =
 /** Whether the version file should be read again: not within [UPDATE_CHECK_MS] of the last time, unless asked */
 fun dueForCheck(lastMs: Long, nowMs: Long, asked: Boolean = false): Boolean =
     asked || lastMs <= 0 || nowMs - lastMs >= UPDATE_CHECK_MS || nowMs < lastMs
+
+/** Whether the person said "Later" to [versionCode] less than [UPDATE_LATER_MS] ago. A newer version is a new question. */
+fun putOff(versionCode: Int, laterCode: Int, laterMs: Long, nowMs: Long): Boolean =
+    versionCode == laterCode && nowMs >= laterMs && nowMs - laterMs < UPDATE_LATER_MS
 
 /** The bytes the version file promised? Case does not matter */
 fun sameHash(expected: String, actual: String): Boolean = expected.equals(actual, ignoreCase = true)

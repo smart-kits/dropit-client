@@ -11,7 +11,7 @@ sealed interface Item {
     val group: Group?
 
     data class Text(val kind: String, val raw: String, val meta: Meta?, override val group: Group?) : Item
-    data class File(val index: Int, val info: FileInfo, val from: From?, override val group: Group?) : Item
+    data class File(val index: Int, val info: FileInfo, val from: From?, override val group: Group?, val note: String? = null) : Item
 }
 
 data class BatchPlan(
@@ -29,6 +29,8 @@ data class BatchPlan(
  * or as the source of selected text when `fromUrl` is known. `itemLimit` comes from the service
  * (`/v1/me` item_bytes_limit); null when unknown — the service still refuses what is too large.
  * `groupId` is kept by the caller so a retry later sends the rest under the same batch.
+ * `shared`: it was handed over by another app, so its words are not the person's (see [ASK_NONE]). `note`: what the person wrote beside it;
+ * it travels with the first item, and is about all of them.
  */
 fun planBatch(
     text: String?,
@@ -37,6 +39,8 @@ fun planBatch(
     fromUrl: String? = null,
     itemLimit: Long? = null,
     groupId: String = randomGroupId(),
+    shared: Boolean = false,
+    note: String? = null,
 ): BatchPlan {
     val body = text?.takeIf { it.isNotBlank() }
     val over = files.indices.drop(FILES_MAX)
@@ -52,10 +56,10 @@ fun planBatch(
             val meta = when {
                 kind == "url" -> Meta(title = clip(squash(title), TITLE_MAX).ifEmpty { null })
                 else -> Meta(from = from)
-            }.copy(group = groups[g])
+            }.copy(group = groups[g], ask = if (shared) ASK_NONE else null, note = noteToSend(note))
             add(Item.Text(kind, rawFor(kind, body), fitMeta(meta), groups[g++]))
         }
-        for (i in sendable) add(Item.File(i, files[i], from, groups[g++]))
+        for (i in sendable) add(Item.File(i, files[i], from, groups[g++], note = if (isEmpty()) noteToSend(note) else null))
     }
     return BatchPlan(items, over, tooLarge)
 }

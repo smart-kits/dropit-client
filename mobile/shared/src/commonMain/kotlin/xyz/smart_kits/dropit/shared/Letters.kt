@@ -31,6 +31,16 @@ enum class FileState { SAVED, EXPIRED, AVAILABLE, SENT }
  * it has gone from the service (nothing to fetch: dropit delivers, it does not store), or it can still be saved.
  * A file whose end is not known counts as available: the service has the last word when it is asked.
  */
+private val HEADING = Regex("(?m)^#{1,6} +")
+private val STRONG = Regex("\\*\\*([^*\\n]+)\\*\\*|__([^_\\n]+)__")
+
+/** An AI's text without the marks it writes for bold and headings, for reading on the phone (copying and sharing give it as it came) */
+fun plainMarkdown(text: String): String = text.replace(HEADING, "").replace(STRONG) { m -> m.groupValues[1] + m.groupValues[2] }
+
+/** The words as a row shows them: without empty lines, which would take up one of its two */
+fun previewOf(text: String, ai: Boolean): String =
+    (if (ai) plainMarkdown(text) else text).lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.take(4).joinToString("\n").ifEmpty { text }
+
 fun LetterFile.state(nowMs: Long): FileState = when {
     saved != null -> FileState.SAVED
     expires != null && nowMs >= expires -> FileState.EXPIRED
@@ -70,7 +80,17 @@ data class Letter(
     val until: Long? = null,
     /** Set while a send of this letter did not go through: the card says why and offers to try again */
     val failure: SendFailure? = null,
+    /** The device that sent it (id); null for what this phone sent, and for letters kept by an earlier version */
+    val by: String? = null,
+    /** What the sender wrote beside it, in the same send */
+    val note: String? = null,
+    /** An AI made it: its row says so */
+    val ai: Boolean = false,
 ) {
+    /** What it is in one line: its words, or its first file's name */
+    val words: String? get() = text?.trim()?.lineSequence()?.firstOrNull { it.isNotBlank() } ?: files.firstOrNull()?.name
+
+
     /**
      * Words that are a link to open: the sender called it one *and* it is an http(s) address. Anything else that was called a link is
      * only text here (it can be copied, not opened).
@@ -102,6 +122,8 @@ data class SendFailure(
     val retry: Boolean = true,
     /** The devices it was addressed to are gone: the card offers sending it to everyone this time */
     val target: Boolean = false,
+    /** Not a failure yet: there was no connection, and it goes out by itself when there is one (see SendLater.kt) */
+    val waiting: Boolean = false,
 )
 
 sealed interface LetterShape {

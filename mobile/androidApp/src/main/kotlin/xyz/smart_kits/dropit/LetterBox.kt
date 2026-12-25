@@ -39,12 +39,18 @@ class LetterBox(context: Context) {
 
     // The small pictures of letters just cleared stay until the undo is over, so a letter put back still has its picture
     private var held: Set<String> = emptySet()
+    private var undoable: Set<String> = emptySet()
+
+    /** Whether this letter was just cleared and can still be put back */
+    @Synchronized
+    fun undoOpen(id: String): Boolean = id in undoable
 
     /** Clear these letters from the list. Returns them, for [restore]; their small pictures are kept until [release]. */
     @Synchronized
     fun remove(ids: Set<String>): List<Letter> {
         val gone = state.value.filter { it.id in ids }
         held = gone.flatMap { l -> l.files.mapNotNull { it.thumb } }.toSet()
+        undoable = ids
         save(withoutLetters(state.value, ids))
         return gone
     }
@@ -55,12 +61,13 @@ class LetterBox(context: Context) {
         val now = System.currentTimeMillis()
         for (l in letters) list = withLetter(list, l, now)
         held = emptySet()
+        undoable = emptySet()
         save(list)
     }
 
     /** The undo is over: the cleared letters' pictures can go */
     @Synchronized
-    fun release() { held = emptySet(); save(state.value) }
+    fun release() { held = emptySet(); undoable = emptySet(); save(state.value) }
 
     /** Change one file of one letter: it was saved (where), or the service no longer has it */
     @Synchronized

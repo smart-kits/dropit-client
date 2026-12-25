@@ -50,9 +50,13 @@ object Icons {
     val Share by lazy { line("share", circle(6f, 12f, 2.4f), circle(18f, 6f, 2.4f), circle(18f, 18f, 2.4f), "M8.2 10.9l7.6-3.8M8.2 13.1l7.6 3.8") }
     val Open by lazy { line("open", "M14 4h6v6M20 4l-9 9", "M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10") }
     val Retry by lazy { line("retry", "M20 12a8 8 0 1 1-2.6-5.9M20 4v4.5h-4.5") }
+    val Pen by lazy { line("pen", "M4.5 19.5l1-4.2L16.2 4.6a1.6 1.6 0 0 1 2.3 0l.9 .9a1.6 1.6 0 0 1 0 2.3L8.7 18.5zM14 6.8l3.2 3.2") }
     val Trash by lazy { line("trash", "M5 7h14M10 7V5h4v2M7 7l.8 12h8.4L17 7M10.5 11v5M13.5 11v5") }
     val Link by lazy { line("link", "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1") }
     val Lines by lazy { line("lines", "M5 6h14M5 11h14M5 16h9") }
+    val Camera by lazy { line("camera", "M8.5 6.5L10 4.5h4l1.5 2H19A2 2 0 0 1 21 8.5V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8.5a2 2 0 0 1 2-2z", circle(12f, 12.5f, 3.4f)) }
+    /** A speech bubble with a plus: a remark beside something */
+    val Note by lazy { line("note", "M5.5 4h13A2.5 2.5 0 0 1 21 6.5v8a2.5 2.5 0 0 1-2.5 2.5H12l-4.5 3.6V17h-2A2.5 2.5 0 0 1 3 14.5v-8A2.5 2.5 0 0 1 5.5 4z", "M12 7.4v6.2M8.9 10.5h6.2") }
     val Picture by lazy { line("picture", "M6 4.5h12A2.5 2.5 0 0 1 20.5 7v10a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 17V7A2.5 2.5 0 0 1 6 4.5z", circle(9f, 10f, 1.7f), "M4 17.5l5-4.5 3.5 3 3-2.5 4.5 4") }
     val Gear by lazy {
         line(
@@ -107,6 +111,7 @@ object Icons {
     }
     val Code by lazy { line("code", "M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5M13.5 5l-3 14") }
     val SignOut by lazy { line("signout", "M10 4H6.5A1.5 1.5 0 0 0 5 5.5v13A1.5 1.5 0 0 0 6.5 20H10", "M14 8l4 4-4 4M18 12H9.5") }
+    val Chat by lazy { line("chat", "M20 11.5a7.5 7.5 0 0 1-11 6.6L4 19.5l1.4-4.6A7.5 7.5 0 1 1 20 11.5z") }
     val Laptop by lazy { line("laptop", "M6 6h12a1 1 0 0 1 1 1v8H5V7a1 1 0 0 1 1-1z", "M3 18.5h18") }
     val Browser by lazy {
         line("browser", "M5.5 5h13A1.5 1.5 0 0 1 20 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5v-11A1.5 1.5 0 0 1 5.5 5z", "M4 9h16")

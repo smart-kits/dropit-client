@@ -35,7 +35,7 @@ class ShareActivity : ComponentActivity() {
                 i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT),
                 streams.map(Uri::toString),
                 i.data?.toString(),
-            ),
+            ).copy(mime = i.type),
         )
     }
 

@@ -40,6 +40,9 @@ class Peers(private val store: Store, private val client: DropitClient) {
 
     private val asking = Mutex()
 
+    /** How many devices the account has: the list when it was read after the account line ([meAt]), else what that line said ([used]). AI apps take no place */
+    fun count(state: State, used: Int, meAt: Long): Int = state.peers?.takeIf { state.at > meAt }?.count { !it.aiApp } ?: used
+
     private fun cached(): List<Peer>? = store.peersJson?.let { runCatching { peersFrom(Json.parseToJsonElement(it).jsonObject) }.getOrNull() }
 
     /** The devices something can be sent to, as far as they are known */

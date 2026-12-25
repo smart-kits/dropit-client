@@ -252,6 +252,9 @@ class MomentsTest {
         assertEquals(Tier.WARN, tier(5, per = 6))     // 80 % of 6 is 4.8, so from 5, which is also one before the last
         // not said by the service: no preview
         assertEquals(Tier.NONE, itemsTier(me(itemsToday = null), now, now))
+        // Other devices sent some of today's: asked for from three before the line, so 7 a day asks from the third
+        fun asks(today: Int, per: Int = 7) = itemsWorthAsking(me(itemsToday = 0, perDay = per), now, now, sentSince = today)
+        assertEquals(listOf(false, true, true), listOf(asks(2), asks(3), asks(6))); assertEquals(listOf(false, true), listOf(asks(12, 20), asks(13, 20)))
         assertEquals(Tier.NONE, itemsTier(me(itemsToday = 19, perDay = null), now, now))
         assertEquals(Tier.NONE, itemsTier(me(itemsToday = 19, perDay = 0), now, now))
     }
@@ -345,16 +348,14 @@ class MomentsTest {
         val created = now - 10 * day
         fun e(items: Int?, devices: Int, createdAt: Long? = created, trial: Int? = 14, ended: Boolean = false) =
             enjoyed(me(itemsTotal = items, devices = devices, createdAt = createdAt), now, trial, ended)
-        assertEquals(Enjoyed(11, 42, 3), e(42, 3))                // the first day counts
-        assertEquals(Enjoyed(11, null, 3), e(0, 3))               // nothing sent: that half is left out
-        assertEquals(Enjoyed(11, 42, null), e(42, 1))             // one device: that half is left out
-        assertEquals(Enjoyed(11, null, null), e(null, 1))
-        assertEquals(Enjoyed(14, 5, 2), enjoyed(me(itemsTotal = 5, devices = 2, createdAt = now - 20 * day), now, 14, true))   // never more than the trial's length
-        assertEquals(Enjoyed(null, 5, null), e(5, 1, createdAt = null))             // start not known, trial not over: no days
-        assertEquals(Enjoyed(14, 5, null), e(5, 1, createdAt = null, ended = true))    // trial over: its length
-        assertEquals(Enjoyed(null, 5, null), e(5, 1, createdAt = null, trial = null, ended = true))
-        assertEquals(Enjoyed(11, 5, null), e(5, 1, trial = null))
-        assertFalse(Enjoyed(null, null, null).any)
+        assertEquals(Enjoyed(11, 42), e(42, 3))                // the first day counts
+        assertEquals(Enjoyed(11, null), e(0, 3))               // nothing sent: that half is left out
+        assertEquals(Enjoyed(11, null), e(null, 1))
+        assertEquals(Enjoyed(14, 5), enjoyed(me(itemsTotal = 5, devices = 2, createdAt = now - 20 * day), now, 14, true))   // never more than the trial's length
+        assertEquals(Enjoyed(null, 5), e(5, 1, createdAt = null))             // start not known, trial not over: no days
+        assertEquals(Enjoyed(14, 5), e(5, 1, createdAt = null, ended = true))    // trial over: its length
+        assertEquals(Enjoyed(null, 5), e(5, 1, createdAt = null, trial = null, ended = true))
+        assertEquals(Enjoyed(11, 5), e(5, 1, trial = null))
     }
 
     @Test fun `the trial's cards use the fuller wording only when the account has a good deal behind it`() {
@@ -484,5 +485,20 @@ class MomentsTest {
         assertNull(old.createdAt); assertNull(old.trialDays); assertNull(old.itemsTotal); assertNull(old.itemsToday)
         assertNull(old.itemsPerDay); assertNull(old.keptDays); assertNull(old.paidGraceUntil); assertNull(old.renews)
         assertFalse(old.canManage)
+    }
+
+    @Test fun `an offer for a limited time - last in line, once, not on the first day and never to Paid`() {
+        val promo = xyz.smart_kits.dropit.shared.Promo("spring", now + 3 * day, "a", "b")
+        val m = moments()
+        val account = me(createdAt = now - 2 * day)
+        assertNull(m.homeCard(account, now))
+        val card = assertNotNull(m.homeCard(account, now, promo = promo))
+        assertEquals(CardKind.PROMO, card.kind)
+        assertNull(m.homeCard(account, now, wallShowing = true, promo = promo))
+        assertNull(m.homeCard(me(createdAt = now - day + 1), now, promo = promo))
+        assertNull(m.homeCard(me(plan = "paid", createdAt = now - 2 * day), now, promo = promo))
+        m.dismiss(card)
+        assertNull(m.homeCard(account, now, promo = promo))
+        assertNotNull(m.homeCard(account, now, promo = promo.copy(id = "summer")))
     }
 }

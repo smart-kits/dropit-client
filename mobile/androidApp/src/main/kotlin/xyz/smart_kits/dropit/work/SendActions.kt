@@ -13,6 +13,7 @@ import kotlin.concurrent.thread
 class SendActions : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getStringExtra(JOB) ?: return
+        if (intent.action == PUT_AWAY) return SendWorker.putAway(id)
         val toAll = intent.action == TO_ALL
         // Handing the job to the system waits for a database write: not on the main thread, which is where a receiver runs
         val pending = goAsync()
@@ -33,6 +34,14 @@ class SendActions : BroadcastReceiver() {
     companion object {
         private const val JOB = "job"
         private const val TO_ALL = "xyz.smart_kits.dropit.SEND_TO_ALL"
+        private const val PUT_AWAY = "xyz.smart_kits.dropit.PUT_AWAY"
+
+        /** The note of a send under way was swiped off: it goes on, unseen */
+        fun putAway(context: Context, jobId: String): PendingIntent = PendingIntent.getBroadcast(
+            context, ("away:" + jobId).hashCode(),
+            Intent(context, SendActions::class.java).setAction(PUT_AWAY).putExtra(JOB, jobId),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
 
         fun retry(context: Context, jobId: String): PendingIntent = PendingIntent.getBroadcast(
             context, jobId.hashCode(),

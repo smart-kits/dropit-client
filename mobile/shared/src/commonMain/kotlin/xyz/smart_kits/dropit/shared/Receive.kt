@@ -2,6 +2,7 @@ package xyz.smart_kits.dropit.shared
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -41,6 +42,10 @@ data class Incoming(
     val group: Group? = null,
     val title: String? = null,
     val from: From? = null,
+    /** What the sender wrote beside it */
+    val note: String? = null,
+    /** An AI made it (a computer sending its result back, or an AI app) */
+    val ai: Boolean = false,
 ) {
     val isFile: Boolean get() = url != null
     /**
@@ -81,6 +86,8 @@ fun pullPage(answer: Answer, after: Long): PullPage {
             group = group,
             title = meta?.str("title"),
             from = from,
+            note = meta?.str("note")?.trim()?.ifEmpty { null },
+            ai = meta?.obj("agent") != null,
         )
     }
     return PullPage(
@@ -168,11 +175,14 @@ private fun letterOf(id: String, pieces: List<Incoming>, before: Letter?, retent
     return base.copy(
         seqs = (base.seqs + pieces.map { it.seq }).distinct().sorted(),
         source = base.source ?: pieces.first().source,
+        by = base.by ?: pieces.first().deviceId,
         kind = base.kind ?: wordsKind,
         text = base.text ?: words?.text,
         title = base.title ?: words?.title,
         fromTitle = base.fromTitle ?: pieces.firstNotNullOfOrNull { it.from?.title },
         fromUrl = base.fromUrl ?: pieces.firstNotNullOfOrNull { it.from?.url },
+        note = base.note ?: pieces.firstNotNullOfOrNull { it.note },
+        ai = base.ai || pieces.any { it.ai },
         files = inBatchOrder(base.files + files),
     )
 }
@@ -216,7 +226,7 @@ val LOCKED_NOTICE = Message("noticeLocked")
 fun noticeFor(letter: Letter, ready: Boolean = letter.files.all { it.saved != null }): Notice {
     val from = letter.fromTitle?.takeIf { it.isNotBlank() }?.let { Message("noticeFrom", listOf(it)) }
     return when (val shape = letter.shape) {
-        LetterShape.Text -> Notice(letter.id, body = clip(letter.text, NOTICE_TEXT_MAX), from = from,
+        LetterShape.Text -> Notice(letter.id, body = clip(if (letter.ai) letter.text?.let(::plainMarkdown) else letter.text, NOTICE_TEXT_MAX), from = from,
             actions = listOf(NoticeAction.COPY, NoticeAction.SHARE))
         LetterShape.Link -> Notice(letter.id, title = letter.title?.takeIf { it.isNotBlank() }, body = letter.text, from = from,
             actions = listOf(NoticeAction.OPEN, NoticeAction.COPY, NoticeAction.SHARE))

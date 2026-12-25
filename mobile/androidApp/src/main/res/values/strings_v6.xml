@@ -38,6 +38,7 @@
     </plurals>
     <string name="target_sep">, </string>
     <string name="tag_again">Again</string>
+    <string name="tag_ai">AI</string>
     <string name="again">Send again</string>
     <string name="action_send_all">Send to all this time</string>
     <string name="target_gone">The devices you picked are no longer on the account. Your default is everyone again.</string>
@@ -85,12 +86,13 @@
     <string name="set_tile_latest">Quick Settings tile “Get latest”</string>
     <string name="set_tile_send">Quick Settings tile “Send clipboard”</string>
     <string name="set_tile_added">Added</string>
+    <string name="set_tile_where">Added, after the other tiles. Edit quick settings to move it to the front</string>
     <string name="set_tile_not_added">Not added · tap to add</string>
     <string name="set_tile_declined">Not added · tap to try again</string>
     <string name="set_tile_add">Add</string>
     <string name="tile_manual_latest">Pull down quick settings → edit → drag “Get latest” in.</string>
     <string name="set_ball">Floating button</string>
-    <string name="set_ball_sub">Tap once after copying · website build only</string>
+    <string name="set_ball_sub">For apps that only let you copy a link: copy, then tap it</string>
     <string name="set_ball_permission">Needs permission to show over other apps · tap the switch</string>
     <string name="set_backtap">Back-tap to send</string>
     <string name="set_backtap_sub">How to set it up</string>
@@ -128,6 +130,7 @@
     </plurals>
     <string name="repull_kept_hint">Free keeps items for %1$s. With Paid, anything you missed can come back for up to %2$s.</string>
     <string name="repull_kept_hint_plain">Free keeps items for %1$s. With Paid, anything you missed can come back for longer.</string>
+    <string name="repull_why_stopped">See why it can\'t be moved</string>
     <string name="repull_see_plans">See plans</string>
     <string name="repull_go">Bring back</string>
     <string name="repull_none">Nothing more to bring back</string>
@@ -175,7 +178,6 @@
     <string name="card_sending">Sending</string>
     <string name="card_sending_what">Sending %1$s</string>
     <string name="card_progress">%1$d/%2$d</string>
-    <string name="card_done">Done</string>
     <plurals name="card_n_photos">
         <item quantity="one">%1$d photo</item>
         <item quantity="other">%1$d photos</item>

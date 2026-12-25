@@ -43,19 +43,31 @@ data class Offer(
 )
 
 /** The service's answer to GET /v1/plans */
+/** An offer for a limited time, in the service's own words; [until] is when it ends */
+data class Promo(val id: String, val until: Long, val en: String, val zh: String)
+
 data class Catalog(
     val open: Boolean,
     val provider: String?,
     val offers: List<Offer>,
     val free: PlanLimits,
     val paid: PlanLimits,
+    val promo: Promo? = null,
 ) {
     fun offer(id: String): Offer? = offers.firstOrNull { it.id == id }
 
     /** Lifetime can be pressed: the service says it is open and the plan has a price */
     val canBuy: Boolean get() = open && offer("life") != null
 
+    /** The offer while it lasts: what is kept on the phone may be older than its end */
+    fun promoAt(now: Long): Promo? = promo?.takeIf { canBuy && it.until > now }
+
     companion object {
+        private fun promoOf(o: JsonObject?): Promo? = runCatching {
+            val text = o!!["text"]!!.jsonObject
+            Promo(o["id"]!!.jsonPrimitive.content, o["until"]!!.jsonPrimitive.longOrNull!!, text["en"]!!.jsonPrimitive.content, text["zh"]!!.jsonPrimitive.content)
+        }.getOrNull()
+
         fun from(o: JsonObject): Catalog? = runCatching {
             val pay = o["payments"]?.jsonObject
             val offers = o["plans"]?.jsonArray?.mapNotNull { e ->
@@ -75,6 +87,7 @@ data class Catalog(
                 offers = offers,
                 free = Plans.limits(limits?.get("free")?.jsonObject, Plans.defaultFree),
                 paid = Plans.limits(limits?.get("paid")?.jsonObject, Plans.defaultPaid),
+                promo = promoOf(o["promo"] as? JsonObject),
             )
         }.getOrNull()
     }
@@ -86,6 +99,8 @@ object Plans {
 
     /** Within an hour of the last answer: no request. After that it is asked for again, and the kept one is drawn until the new one comes */
     const val FRESH_MS = 60 * 60_000L
+    /** …and an answer that nothing can be bought */
+    const val CLOSED_MS = 30_000L
 
     /** The service's limits over the starting ones, one by one */
     fun limits(o: JsonObject?, base: PlanLimits): PlanLimits {

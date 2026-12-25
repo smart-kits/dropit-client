@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A development build is often on a phone beside the real one: told apart in the share menu and in the system settings -->
+    <string name="app_name">dropit test</string>
+    <string name="shortcut_devices">test devices</string>
+</resources>

@@ -10,6 +10,13 @@ data class Inbound(
     val text: String? = null,
     val title: String? = null,
     val streams: List<String> = emptyList(),
+    /**
+     * Those of [streams] that dropit's own camera button made. Nothing another app hands over ever sets this: an address inside dropit's
+     * own files that comes from outside is refused (see intakeUriOk)
+     */
+    val shots: Set<String> = emptySet(),
+    /** What the sharing app said the files are; only for telling the person what was shared */
+    val mime: String? = null,
 ) {
     val isEmpty get() = text.isNullOrBlank() && streams.isEmpty()
 

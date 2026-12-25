@@ -40,8 +40,11 @@ import xyz.smart_kits.dropit.shared.PlanLimits
 import xyz.smart_kits.dropit.shared.fileSize
 import xyz.smart_kits.dropit.shared.mb
 import xyz.smart_kits.dropit.shared.Plans
+import xyz.smart_kits.dropit.shared.SOURCE_URL
 import xyz.smart_kits.dropit.ui.kit.Cta
 import xyz.smart_kits.dropit.ui.kit.ErrorLine
+import xyz.smart_kits.dropit.ui.kit.Icons
+import xyz.smart_kits.dropit.ui.kit.LinkAction
 import xyz.smart_kits.dropit.ui.kit.Meter
 import xyz.smart_kits.dropit.ui.kit.Panel
 import xyz.smart_kits.dropit.ui.kit.PanelRow
@@ -105,6 +108,7 @@ fun PlansScreen(resumed: Int, why: String?, from: String, onBack: () -> Unit) {
                 "realtime" -> stringResource(R.string.why_realtime) to stringResource(R.string.why_realtime_sub)
                 "uploads" -> stringResource(R.string.why_uploads) to stringResource(R.string.why_uploads_sub)
                 "downloads" -> stringResource(R.string.why_downloads, f.downloads) to stringResource(R.string.why_downloads_sub, p.downloads)
+                "busy" -> stringResource(R.string.why_busy) to stringResource(R.string.why_busy_sub)
                 "kept" -> stringResource(R.string.why_kept) to stringResource(R.string.why_kept_sub, pluralStringResource(R.plurals.plan_days, f.days, f.days), pluralStringResource(R.plurals.plan_days, p.days, p.days))
                 else -> null to null
             }
@@ -156,7 +160,11 @@ fun PlansScreen(resumed: Int, why: String?, from: String, onBack: () -> Unit) {
                     note = stringResource(R.string.buy_note),
                     loading = opening == "life",
                     onBuy = { buyer.start(from, why, "life") },
-                    modifier = Modifier.padding(bottom = 14.dp),
+                )
+                // Something to go by before paying, apart from the card so that a tap on it never buys
+                LinkAction(
+                    { ctx.openLink(SOURCE_URL) }, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp),
+                    text = stringResource(R.string.buy_source), icon = Icons.Code, color = c.navy, minSize = 48.dp,
                 )
                 // A checkout that did not open says why right here, under the card, not at the bottom of the page out of sight
                 error?.let { ErrorLine(errorText(it), Modifier.padding(bottom = 14.dp)) }

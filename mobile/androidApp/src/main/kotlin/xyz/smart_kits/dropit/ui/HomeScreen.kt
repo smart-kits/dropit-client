@@ -2,6 +2,8 @@ package xyz.smart_kits.dropit.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
@@ -39,7 +41,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -56,17 +62,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.core.content.ContextCompat
+import android.content.pm.PackageManager
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -83,7 +90,9 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -95,7 +104,9 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
@@ -110,6 +121,7 @@ import xyz.smart_kits.dropit.shared.DELIVERY_WATCH_MS
 import xyz.smart_kits.dropit.shared.FileState
 import xyz.smart_kits.dropit.shared.deliveryOf
 import xyz.smart_kits.dropit.shared.filesWaiting
+import xyz.smart_kits.dropit.shared.canChoose
 import xyz.smart_kits.dropit.shared.canOpenLink
 import xyz.smart_kits.dropit.shared.state
 import xyz.smart_kits.dropit.receive.Downloader
@@ -156,12 +168,12 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private data class Picked(val uri: Uri, val name: String, val size: Long?)
-
 /** How the last send from this screen ended: said in the envelope until the next edit or send */
 private sealed interface Outcome {
     /** [near]: the day's items or the space are close, said once beside the result (see Moments) */
     data class Sent(val line: String, val extra: List<String>, val near: NearView? = null, val problems: List<String> = emptyList(), val big: Boolean = false) : Outcome
+    /** No connection: it is in the Sent list and goes by itself */
+    data class Waits(val line: String) : Outcome
     data class Failed(val reasons: List<String>, val upgrade: String?, val why: String?) : Outcome
 }
 
@@ -186,15 +198,20 @@ private fun Context.describe(uri: Uri): Picked {
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
-    resumed: Int, offer: ClipOffer?, onOfferDone: (ClipOffer) -> Unit, onSignedOut: () -> Unit, go: (Screen) -> Unit,
+    resumed: Int, written: Draft, offer: ClipOffer?, onOfferDone: (ClipOffer) -> Unit, onSignedOut: () -> Unit, go: (Screen) -> Unit,
+    /** The home-screen icon's "Take a photo": the camera opens at once, and [onCameraOpened] says it was seen to */
+    cameraAsked: Boolean = false, onCameraOpened: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val c = ink
-    val draft = rememberTextFieldState()
-    val files = remember { mutableStateListOf<Picked>() }
+    val draft = written.text
+    val files = written.files
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf(0 to 0) }
+    val going by SendWorker.going.collectAsState()
+    // Of a big file on its way, also one started before this screen was opened; of several, the one with the longest way to go
+    val uploaded = SendWorker.uploaded.collectAsState().value.values.minOrNull()
     var outcome by remember { mutableStateOf<Outcome?>(null) }
     // The send block turns green for a moment after a send (what it said: "Sent #71")
     var justSent by remember { mutableStateOf<String?>(null) }
@@ -214,7 +231,8 @@ fun HomeScreen(
     val momentsNow = remember(me, cardTick, resumed) { System.currentTimeMillis() }
     // A limit that was just met says so in the envelope, which comes before every note
     val wallShowing = (outcome as? Outcome.Failed)?.upgrade != null
-    val card = remember(me, cardTick, wallShowing, momentsNow) { me?.let { moments.homeCard(it, momentsNow, wallShowing) } }
+    val promo = if (upgradeOffered) ctx.app.plans.catalog.value?.promoAt(momentsNow) else null
+    val card = remember(me, cardTick, wallShowing, momentsNow, promo) { me?.let { moments.homeCard(it, momentsNow, wallShowing, promo) } }
     // The pill moves only under pressure, and then only a few times (see PlanChip)
     val pressing = remember(me, card, outcome, sentSince, momentsNow) { me?.let { moments.pressure(it, ctx.app.store.meAt, momentsNow, card, sentSince) } == true }
     // Clearing the list: a long press picks a letter, then taps pick more; the heading says how many and offers all / clear.
@@ -227,7 +245,12 @@ fun HomeScreen(
     LaunchedEffect(undo) {
         val shown = undo ?: return@LaunchedEffect
         delay(6000)
-        if (undo === shown) { undo = null; ctx.app.letters.release() }
+        if (undo === shown) {
+            undo = null
+            ctx.app.letters.release()
+            // One that had not gone does not go after this
+            shown.filter { it.failure != null }.forEach { xyz.smart_kits.dropit.work.Outbox(ctx).cancel(it.id) }
+        }
     }
 
     // What was known shows at once; then the service's answer, each time the screen comes back (devices and
@@ -242,15 +265,57 @@ fun HomeScreen(
         cardTick++
         if (!ctx.app.account.signedIn) onSignedOut()
     }
+    // Why the camera did not open, until the next edit
+    var shotNote by remember { mutableStateOf<String?>(null) }
     // How the last send went stays until the next edit, then goes: it is about what was there
     var settled by remember { mutableStateOf("" to 0) }
     LaunchedEffect(draft.text, files.size) {
+        shotNote = null
         if (outcome != null && !busy && (draft.text.toString() to files.size) != settled) outcome = null
     }
+    // "Goes when there is a connection" is true only while something still waits; once it went by itself, the sent list says so
+    LaunchedEffect(letters) { if (outcome is Outcome.Waits && letters.none { it.mine && it.failure?.waiting == true }) outcome = null }
 
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         files += uris.map(ctx::describe)
     }
+
+    // A photo and a line about it, sent as one: the camera button takes the picture, then the keyboard is up for the words. What
+    // was being taken is saved, as the answer may come to a screen that was made again
+    val hasCamera = remember { Shots.possible(ctx) }
+    val writing = remember { FocusRequester() }
+    var shooting by rememberSaveable { mutableStateOf<String?>(null) }
+    val shoot = rememberLauncherForActivityResult(Shots.Take()) { ok ->
+        val uri = shooting?.let(Uri::parse)
+        shooting = null
+        if (uri != null) {
+            if (ok && Shots.taken(ctx, uri)) {
+                files += ctx.describe(uri)
+                runCatching { writing.requestFocus() }
+            } else Shots.drop(ctx, uri)
+        }
+    }
+    fun openCamera() {
+        val uri = runCatching { Shots.next(ctx) }.getOrNull()
+        shooting = uri?.toString()
+        try {
+            shoot.launch(uri ?: throw ActivityNotFoundException())
+        } catch (e: ActivityNotFoundException) {
+            shooting = null; shotNote = ctx.getString(R.string.camera_none)
+        } catch (e: SecurityException) {
+            shooting = null; shotNote = ctx.getString(R.string.camera_refused)
+        }
+    }
+    val askCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) openCamera() else shotNote = ctx.getString(R.string.camera_refused)
+    }
+    fun takePhoto() {
+        shotNote = null
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) openCamera()
+        else askCamera.launch(Manifest.permission.CAMERA)
+    }
+    LaunchedEffect(cameraAsked) { if (cameraAsked) { onCameraOpened(); if (!busy) takePhoto() } }
+    fun removeFile(f: Picked) { files.remove(f); Shots.drop(ctx, f.uri) }
 
     /**
      * Hold, hand to the background, and say here how it went. [sent] runs once it is in. [to]: the devices chosen for this one send;
@@ -261,15 +326,20 @@ fun HomeScreen(
         busy = true; outcome = null; progress = 0 to 0
         scope.launch {
             val outbox = Outbox(ctx)
-            val job = withContext(Dispatchers.IO) { outbox.hold(inbound, to) }
-            InApp.add(job.id)
-            withContext(Dispatchers.IO) { outbox.start(job.id) }
+            var held: String? = null
             val info = try {
-                WorkManager.getInstance(ctx).getWorkInfosForUniqueWorkFlow(job.id)
+                // Not broken off half-way: from here on it either is on its way or was never held
+                withContext(NonCancellable + Dispatchers.IO) { held = outbox.hold(inbound, to).id.also { InApp.add(it); outbox.start(it) } }
+                WorkManager.getInstance(ctx).getWorkInfosForUniqueWorkFlow(held!!)
                     .onEach { list -> list.firstOrNull()?.progress?.let { p -> progress = p.getInt(SendWorker.K, 0) to p.getInt(SendWorker.N, 0) } }
                     .first { list -> list.firstOrNull()?.state?.isFinished == true }.first()
+            } catch (e: CancellationException) {
+                // The screen went away while it was going: it goes on by itself, so it is not still being written. (This phone was removed
+                // meanwhile: it can't go, and what was written stays)
+                if (held != null && ctx.app.account.signedIn) sent()
+                throw e
             } finally {
-                InApp.remove(job.id)      // the screen went away first: the result is a notification again
+                held?.let(InApp::remove)      // the screen went away first: the result is a notification again
             }
             busy = false
             val out = info.outputData
@@ -288,7 +358,7 @@ fun HomeScreen(
                 var latest = ctx.app.account.me()
                 // Close to a limit (or the space more than half used, where the kept answer may be an hour old and what other devices sent
                 // is not counted here) by what was sent since the last answer: ask for the real numbers once, so the line beside the result is right
-                if (latest != null && !latest.paid && (itemsTier(latest, ctx.app.store.meAt, System.currentTimeMillis(), sentSince) != Tier.NONE || spaceNear(latest, sentBytes) || spaceHalf(latest, sentBytes))) {
+                if (latest != null && !latest.paid && (itemsWorthAsking(latest, ctx.app.store.meAt, System.currentTimeMillis(), sentSince + letters.filter { !it.mine && it.at > ctx.app.store.meAt }.sumOf { it.seqs.size }) || spaceNear(latest, sentBytes) || spaceHalf(latest, sentBytes))) {
                     val fresh = ctx.app.account.me(fresh = true)
                     if (fresh != null) { latest = fresh; sentSince = 0; sentBytes = 0 }
                 }
@@ -299,6 +369,11 @@ fun HomeScreen(
                     val cur = outcome
                     if (near != null && cur is Outcome.Sent) outcome = cur.copy(near = near)
                 }
+            } else if (out.getBoolean(SendWorker.WAITS, false)) {
+                // It is held and goes by itself, so the envelope empties as after any send
+                outcome = Outcome.Waits(out.getString(SendWorker.ERROR).orEmpty())
+                sent()
+                settled = draft.text.toString() to files.size
             } else {
                 // Kept as written, to try again: press the stamp once more
                 outcome = Outcome.Failed(
@@ -339,13 +414,16 @@ fun HomeScreen(
     fun pullList() {
         if (pulling) return
         pulling = true
+        val had = letters.mapTo(HashSet()) { it.id }
         scope.launch {
             val r = ctx.app.receiving.pullNow("manual")
             pulling = false
+            // What another pull brought in the meantime (a push, coming back to the app) is new to the person as well: never "nothing" beside it
+            val n = maxOf(r.count, ctx.app.letters.all.value.count { !it.mine && it.id !in had })
             pullLine = when {
                 r.failed -> ctx.getString(R.string.pull_failed)
-                r.count == 0 -> ctx.getString(R.string.pull_none)
-                else -> ctx.getString(R.string.pull_n, r.count)
+                n == 0 -> ctx.getString(R.string.pull_none)
+                else -> ctx.getString(R.string.pull_n, n)
             }
             delay(3000)
             pullLine = null
@@ -376,6 +454,11 @@ fun HomeScreen(
         // Coming back while the last thing sent had not arrived: that is what the person comes to see
         val open = newest != null && deliveryOf(newest, peerState.peers, selfId)?.complete == false
         if ((me?.devicesUsed ?: 0) > 1) peers.refresh(maxAgeMs = if (open) 10_000 else 300_000)
+    }
+    // Something came from a device this phone has not heard of yet: its name is asked for once
+    LaunchedEffect(received.firstOrNull()?.id) {
+        val by = received.firstOrNull()?.by
+        if (by != null && peerState.peers.orEmpty().none { it.id == by }) peers.refresh(maxAgeMs = 60_000)
     }
     LaunchedEffect(showSent) { if (showSent && (me?.devicesUsed ?: 0) > 1) peers.refresh(maxAgeMs = 60_000) }
     LaunchedEffect(sheet) { if (sheet != null) peers.refresh(maxAgeMs = 15_000) }
@@ -441,7 +524,7 @@ fun HomeScreen(
                     else -> me?.let {
                         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                             PlanLine(
-                                stringResource(R.string.plan_line, stringResource(if (it.paid) R.string.label_paid else R.string.label_free), it.devicesUsed, it.devicesLimit),
+                                stringResource(R.string.plan_line, stringResource(if (it.paid) R.string.label_paid else R.string.label_free), peers.count(peerState, it.devicesUsed, ctx.app.store.meAt), it.devicesLimit),
                                 action = stringResource(R.string.label_plan),
                             ) { go(Screen.Plans(from = UpgradeFrom.PILL)) }
                         }
@@ -495,19 +578,21 @@ fun HomeScreen(
                 val nothing = draft.text.isBlank() && files.isEmpty()
                 fun sendNow(to: Targets?) {
                     // Sent: the envelope empties, ready for the next one
-                    send(Inbound(text = draft.text.toString(), streams = files.map { it.uri.toString() }), to) { draft.clearText(); files.clear() }
+                    send(Inbound(text = draft.text.toString(), streams = files.map { it.uri.toString() }, shots = files.filter { Shots.isShot(ctx, it.uri) }.map { it.uri.toString() }.toSet()), to) {
+                        written.clear(ctx)
+                    }
                 }
                 // The place to write (108 dp high at least, up to about six lines and then it scrolls inside) and the send block beside it, the
-                // same height: the block is always at the right, so the writing never gives up width to a button that moved
+                // same height. Written past what that shows, in a column this narrow, the block goes under it and the writing has the whole width
                 val pickNow = Pick.forSending(receivers, defaultTo)
-                val dest = if (receivers.isEmpty()) null else Dest(
+                val dest = if (!canChoose(receivers)) null else Dest(
                     if (pickNow.isAll) TargetWords.All else targetWordsOf(pickNow.ticked.toList(), Targets.of(pickNow.ticked.toList(), receivers).names, stringResource(R.string.target_sep)),
                     pickNow.count,
                 )
-                ComposeRow(8.dp, Modifier.fillMaxWidth(), field = {
+                ComposeRow(draft, 8.dp, Modifier.fillMaxWidth(), field = {
                     BasicTextField(
                         state = draft,
-                        modifier = Modifier.fillMaxWidth().contentReceiver(
+                        modifier = Modifier.fillMaxWidth().focusRequester(writing).contentReceiver(
                             // A picture pasted or dropped in from the keyboard becomes a file to send
                             ReceiveContentListener { content ->
                                 if (!content.hasMediaType(MediaType.Image)) content
@@ -523,18 +608,23 @@ fun HomeScreen(
                                     if (draft.text.isEmpty()) Txt(stringResource(R.string.compose_hint), sans(15.sp, lineHeight = 22.5.sp), c.dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     field()
                                 }
-                                // Attaching sits inside the place to write, at its bottom corner, where the eye already is
-                                LinkAction({ pick.launch(arrayOf("*/*")) }, Modifier.align(Alignment.Bottom), icon = Icons.Clip, name = stringResource(R.string.attach), iconSize = 22.dp, minSize = 48.dp, enabled = !busy)
+                                // Attaching sits inside the place to write, at its bottom corner, where the eye already is; the camera above it, so
+                                // the writing keeps its width
+                                Column(Modifier.align(Alignment.Bottom)) {
+                                    if (hasCamera) LinkAction({ takePhoto() }, icon = Icons.Camera, name = stringResource(R.string.take_photo), iconSize = 22.dp, minSize = 48.dp, enabled = !busy)
+                                    LinkAction({ pick.launch(arrayOf("*/*")) }, icon = Icons.Clip, name = stringResource(R.string.attach), iconSize = 22.dp, minSize = 48.dp, enabled = !busy)
+                                }
                             }
                         },
                     )
-                }, button = {
+                }, button = { under ->
                     SplitSend(
                         busy, dest,
                         onSend = { sendNow(null) },
                         onChoose = { sheetError = null; sheet = SheetMode.Send },
                         sentText = justSent,
-                        progress = if (busy) (if (progress.second > 1) progress.first.coerceAtLeast(0).toFloat() / progress.second else -1f) else null,
+                        progress = if (busy) (if (uploaded != null) uploaded / 100f else if (progress.second > 1) progress.first.coerceAtLeast(0).toFloat() / progress.second else -1f) else null,
+                        wide = under,
                     )
                 })
                 // The panel for this one send (see TargetSheet): the default is ticked; nothing goes until its button is pressed
@@ -555,14 +645,17 @@ fun HomeScreen(
                             ) {
                                 Txt(f.name, sans(12.sp), c.ink, Modifier.widthIn(max = 150.dp), maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
                                 f.size?.let { Txt(fileSize(it), mono(11.sp), c.dim, Modifier.padding(start = 6.dp)) }
-                                LinkAction({ files.remove(f) }, icon = Icons.X, name = stringResource(R.string.remove_file, f.name), enabled = !busy)
+                                LinkAction({ removeFile(f) }, icon = Icons.X, name = stringResource(R.string.remove_file, f.name), enabled = !busy)
                             }
                         }
                     }
                 }
+                shotNote?.let { Txt(it, sans(12.sp, lineHeight = 17.sp), c.dim, Modifier.padding(top = 6.dp)) }
                 val line = when {
-                    busy && progress.second > 1 -> stringResource(R.string.sending_n, progress.first.coerceAtLeast(1), progress.second)
-                    busy -> stringResource(R.string.sending)
+                    busy && progress.second > 1 -> stringResource(R.string.sending_n, progress.first.coerceAtLeast(1), progress.second) + (uploaded?.let { " $it%" } ?: "")
+                    uploaded != null -> stringResource(R.string.sending_pct, uploaded)
+                    // Also one this screen did not start, or left and came back to: a big file takes long enough to look again
+                    busy || going > 0 -> stringResource(R.string.sending)
                     else -> null
                 }
                 line?.let { Txt(it, sans(12.sp), c.dim, Modifier.padding(top = 6.dp)) }
@@ -574,16 +667,18 @@ fun HomeScreen(
                         if (o.problems.isNotEmpty()) NotSent(o.problems, big = o.big && upgradeOffered, onUpgrade = { go(Screen.Plans("file_size", UpgradeFrom.WALL)) }, opening = false, Modifier.padding(top = 10.dp))
                         o.near?.let { NearNote(it, momentsNow, go, Modifier.padding(top = 2.dp)) }
                     }
+                    // Not while it goes after all: one line says how it stands
+                    is Outcome.Waits -> if (line == null) Txt(o.line, sans(12.sp, FontWeight.SemiBold, lineHeight = 17.sp), c.navy, Modifier.padding(top = 6.dp))
                     is Outcome.Failed -> {
                         Returned(o.reasons, Modifier.padding(top = 12.dp))
                         if (o.upgrade != null && o.why == "file_size" && BuildConfig.PAYMENTS && LocalContext.current.app.plans.offering) {
                             Txt(stringResource(R.string.too_large_paid, ctx.app.plans.paid.fileMB), sans(13.sp, lineHeight = 19.sp), c.dim, Modifier.padding(top = 8.dp))
                         }
-                        // What was written is still here. Where the devices it was addressed to are gone, one tap sends it to everyone this time (dark,
-                        // filled); any other failure has only "Try again". A limit a paid plan lifts has its own button below
+                        // What was written is still here, with one thing to do. Where the devices it was addressed to are gone, that is sending it to
+                        // everyone (the default is everyone by then, so "Try again" beside it would do the same); else it is "Try again". A limit a paid plan lifts has its own button below
                         if (o.upgrade == null) Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (o.why == "target") Btn(stringResource(R.string.action_send_all), { sendNow(Targets.ALL) }, Modifier.weight(1f), solid = true, enabled = !busy)
-                            Btn(stringResource(R.string.action_retry), { sendNow(null) }, Modifier.weight(1f), enabled = !busy)
+                            else Btn(stringResource(R.string.action_retry), { sendNow(null) }, Modifier.weight(1f), enabled = !busy)
                         }
                         if (o.upgrade != null && BuildConfig.PAYMENTS && LocalContext.current.app.plans.offering) {
                             Btn(upgradeWord(o.why), { go(Screen.Plans(o.why, UpgradeFrom.WALL)) }, Modifier.fillMaxWidth().padding(top = 10.dp), solid = true)
@@ -615,7 +710,7 @@ fun HomeScreen(
                     )
                 }
             } else {
-                pullLine?.let { Txt(it, sans(12.5.sp), c.dim, Modifier.fillMaxWidth().padding(top = 8.dp), align = TextAlign.Center) }
+                pullLine?.let { Txt(it, sans(12.5.sp), c.dim, Modifier.fillMaxWidth().padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, align = TextAlign.Center) }
             }
         }
         // Files wait for a tap (each one counts against the day's downloads): how many there are, and all of them at once
@@ -637,7 +732,7 @@ fun HomeScreen(
                         l, now, ops, upgrade = if (upgradeOffered) { why -> go(Screen.Plans(why, UpgradeFrom.WALL)) } else null,
                         keptNote = l.id == keptNoteId,
                         picked = if (selecting) l.id in picked else null,
-                        peers = peerState.peers, selfId = selfId,
+                        devices = peerState, selfId = selfId,
                         onOpen = { sheetId = l.id },
                         onPick = { picked = if (l.id in picked) picked - l.id else picked + l.id },
                         onClear = { clear(setOf(l.id)) },
@@ -714,17 +809,58 @@ internal fun upgradeWord(why: String?): String {
         "realtime" -> stringResource(R.string.up_realtime)
         "uploads" -> stringResource(R.string.up_uploads)
         "downloads" -> stringResource(R.string.up_downloads, paid.downloads)
+        "busy" -> stringResource(R.string.up_busy)
         "kept" -> stringResource(R.string.up_kept, paid.days)
         else -> stringResource(R.string.up_generic)
     }
 }
 
-/** The writing box and the send block: side by side, the block as tall as the box (the taller of the two sets the height) */
+/** Lines of writing the box shows at its usual height; one more and the send block moves under it */
+internal const val LINES_BESIDE = 3
+/** A column of writing at least this wide is comfortable beside the block however long it gets (a phone on its side, a tablet), in dp */
+internal const val WIDE_ENOUGH_DP = 320f
+/** Longer than this is many lines in any column narrower than that: not worth laying out to count them */
+private const val SURELY_LONG = 400
+
+/** Whether the send block goes under the writing: the column beside it is narrow, and what is written has outgrown it */
+internal fun blockUnder(columnDp: Float, length: Int, lines: () -> Int): Boolean =
+    columnDp < WIDE_ENOUGH_DP && (length > SURELY_LONG || lines() > LINES_BESIDE)
+
+/**
+ * The writing box and the send block: side by side, the block as tall as the box; or, once the writing has outgrown the narrow column that
+ * leaves it ([blockUnder]), the block across the whole width under it. Which one is always worked out from the narrow column, so it does
+ * not go back and forth when the box gets wider. Both stay the same two parts, so the keyboard stays up through the change.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ComposeRow(gap: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, field: @Composable () -> Unit, button: @Composable () -> Unit) {
-    androidx.compose.ui.layout.Layout(content = { field(); button() }, modifier = modifier) { ms, c ->
+private fun ComposeRow(
+    draft: androidx.compose.foundation.text.input.TextFieldState, gap: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier,
+    field: @Composable () -> Unit, button: @Composable (under: Boolean) -> Unit,
+) = androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    // What the box keeps for itself: the space before the writing and the two buttons at its end
+    val column = maxWidth - xyz.smart_kits.dropit.ui.kit.sendBlockWidth() - gap - 60.dp
+    val style = sans(15.sp, lineHeight = 22.5.sp)
+    val text = draft.text
+    val lines = remember(text.toString(), column, density, style) {
+        if (column.value >= WIDE_ENOUGH_DP || text.length > SURELY_LONG) 0
+        else measurer.measure(text.toString(), style, constraints = androidx.compose.ui.unit.Constraints(maxWidth = with(density) { column.roundToPx() }.coerceAtLeast(1))).lineCount
+    }
+    val under = blockUnder(column.value, text.length) { lines }
+    // Under the box the block could end up behind the keyboard: the two are brought into view together when it moves there or the keyboard comes up
+    val whole = remember { BringIntoViewRequester() }
+    val typing = WindowInsets.isImeVisible
+    LaunchedEffect(under, typing, lines.coerceAtMost(6)) { if (under && typing) { delay(300); whole.bringIntoView() } }
+    val bar = 52.dp + 12.dp * (density.fontScale - 1f).coerceIn(0f, 1f)
+    androidx.compose.ui.layout.Layout(content = { field(); button(under) }, modifier = Modifier.fillMaxWidth().bringIntoViewRequester(whole)) { ms, c ->
         val g = gap.roundToPx()
         val w = c.maxWidth
+        if (under) {
+            val f = ms[0].measure(androidx.compose.ui.unit.Constraints(w, w))
+            val b = ms[1].measure(androidx.compose.ui.unit.Constraints.fixed(w, bar.roundToPx()))
+            return@Layout layout(w, f.height + g + b.height) { f.place(0, 0); b.place(0, f.height + g) }
+        }
         // The block's width is its own; the box has the rest
         val bw = ms[1].maxIntrinsicWidth(0)
         val fw = (w - bw - g).coerceAtLeast(0)
@@ -802,11 +938,23 @@ private fun SetupTips(resumed: Int, show: Boolean = true) {
             onDismiss = { store.hideTip("tile"); tileHidden = true },
         )
     }
-    if (show && !tileTip && !background && !backgroundHidden) {
+    // The phones that freeze apps off screen: there the setting is what lets a share go without waiting. Elsewhere it is in the settings only
+    val backgroundTip = show && !tileTip && !background && !backgroundHidden && ctx.app.cardNeeded
+    if (backgroundTip) {
         Tip(
             stringResource(R.string.tip_background), Modifier.padding(bottom = 10.dp),
             action = stringResource(R.string.tip_background_allow), onAction = { ctx.app.askRunInBackground(ctx) },
             onDismiss = { store.hideTip("background"); backgroundHidden = true },
+        )
+    }
+    // Writes requests in notifications: they can be written over the app itself, where this build may have the permission for it
+    var overlayHidden by remember { mutableStateOf(store.tipHidden("overlay")) }
+    val overlayTip = remember(resumed) { store.askedFromNote && xyz.smart_kits.dropit.entry.Overlay.available && !xyz.smart_kits.dropit.entry.Overlay.canDraw(ctx) }
+    if (show && !tileTip && !backgroundTip && overlayTip && !overlayHidden) {
+        Tip(
+            stringResource(R.string.tip_overlay), Modifier.padding(bottom = 10.dp),
+            action = stringResource(R.string.tip_overlay_allow), onAction = { runCatching { ctx.startActivity(xyz.smart_kits.dropit.entry.Overlay.permissionIntent(ctx)) } },
+            onDismiss = { store.hideTip("overlay"); overlayHidden = true },
         )
     }
 }

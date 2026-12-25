@@ -15,6 +15,8 @@ enum class Act {
     RETRY_SEND,
     /** A send whose chosen devices are gone: send it to everyone this time */
     SEND_ALL,
+    /** A drop waiting for a connection: do not send it (its card goes, and what was held with it) */
+    CANCEL_SEND,
 }
 
 data class LetterOffer(val act: Act, val enabled: Boolean = true)
@@ -111,7 +113,7 @@ fun Letter.menu(
             out += LetterOffer(Act.COPY)
             out += LetterOffer(Act.SHARE)
         }
-        out += LetterOffer(Act.CLEAR)
+        out += LetterOffer(if (mine && failure?.waiting == true) Act.CANCEL_SEND else Act.CLEAR)
         return out
     }
     val views = files.map { viewOf(it, nowMs, saving, failures) }

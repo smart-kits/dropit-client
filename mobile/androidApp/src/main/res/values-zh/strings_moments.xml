@@ -6,7 +6,7 @@
     <string name="mo_see_plans">看看套餐</string>
     <string name="mo_see_paid">了解付费版</string>
     <string name="mo_keep">保留实时送达</string>
-    <string name="mo_reopen">再开通</string>
+    <string name="mo_reopen">重新开通</string>
     <string name="mo_manage">管理订阅</string>
 
     <!-- The pill at the top of the home screen -->
@@ -31,20 +31,12 @@
         <item quantity="other">之后，别的设备要打开 App 才会收到新内容，内容保留 %1$d 天。</item>
     </plurals>
     <string name="mo_trial_tail_rich">之后要打开 App 才收得到；保留实时送达，继续不用打开就到。</string>
-    <plurals name="mo_enjoy_a">
-        <item quantity="other">这 %1$d 天里，你投出了 %2$d 条，%3$d 台设备都是立刻收到。</item>
-    </plurals>
     <plurals name="mo_enjoy_b">
         <item quantity="other">这 %1$d 天里，你投出了 %2$d 条。</item>
-    </plurals>
-    <string name="mo_enjoy_c">这 %1$d 天里，%2$d 台设备都是立刻收到。</string>
-    <plurals name="mo_enjoy_d">
-        <item quantity="other">至今已投出 %1$d 条，%2$d 台设备都是立刻收到。</item>
     </plurals>
     <plurals name="mo_enjoy_e">
         <item quantity="other">至今已投出 %1$d 条。</item>
     </plurals>
-    <string name="mo_enjoy_f">%1$d 台设备都是立刻收到。</string>
 
     <string name="mo_perk">✓ %1$s</string>
     <string name="mo_perk_per_day">每天 %1$d 条</string>
@@ -63,7 +55,7 @@
     <string name="mo_p1_head">付费版到 %1$s 结束</string>
     <string name="mo_p1_tail">到期后账号回到免费版。</string>
     <string name="mo_p2_head">付费版已结束</string>
-    <string name="mo_p2_body">账号回到免费版。再开通，更高的额度马上回来。</string>
+    <string name="mo_p2_body">账号已恢复为免费版。重新开通后，付费额度立即恢复。</string>
     <string name="mo_p2_kept">之前投的内容仍按付费版保留到 %1$s。</string>
     <string name="mo_p4_now">已开通付费版。现在起：每天 %1$d 条、单个文件 %2$d MB、%3$d 台设备、保留 %4$d 天。</string>
     <string name="mo_p4_sub_plain">自动续费，可在「管理订阅」随时取消。</string>

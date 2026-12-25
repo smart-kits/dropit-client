@@ -1,6 +1,7 @@
 package xyz.smart_kits.dropit.ui
 
 import xyz.smart_kits.dropit.Me
+import xyz.smart_kits.dropit.shared.Promo
 import xyz.smart_kits.dropit.Store
 import xyz.smart_kits.dropit.shared.Catalog
 import xyz.smart_kits.dropit.shared.Plans
@@ -42,7 +43,7 @@ class StoreMemory(private val store: Store) : MomentMemory {
 }
 
 /** The cards at the top of the home screen. At most one shows at a time, in the order of this list's priority (see [Moments.homeCard]) */
-enum class CardKind { T1, T2, T3, P1, P2, P4 }
+enum class CardKind { T1, T2, T3, P1, P2, P4, PROMO }
 
 /** [period] is what makes it a new card: the end of the trial, the end of the paid plan */
 data class Card(val kind: CardKind, val period: String) {
@@ -67,9 +68,7 @@ data class Near(val kind: NearKind, val period: String)
 data class NearView(val near: Near, val today: Int, val perDay: Int, val usedBytes: Long, val limitBytes: Long)
 
 /** What the account has had so far, for "what you have already had". A part that is not known or is nothing is null and is left out of the sentence */
-data class Enjoyed(val days: Int?, val items: Int?, val devices: Int?) {
-    val any: Boolean get() = days != null || items != null || devices != null
-}
+data class Enjoyed(val days: Int?, val items: Int?)
 
 /** Lifetime's price, written for people; null when the service did not say */
 data class Prices(val life: String?)
@@ -109,7 +108,7 @@ fun trialDays(me: Me, fromPlans: Int?): Int? {
 /**
  * What the account has already had. [days]: the days since it was made, counting the first (never more than the trial's length once
  * that is over); when the start is not known, only an ended trial has a number (its length). Items: what the account has sent, when
- * that is more than nothing. Devices: when more than this one.
+ * that is more than nothing.
  */
 fun enjoyed(me: Me, now: Long, trialDays: Int?, ended: Boolean): Enjoyed {
     val used = me.createdAt?.let { ((now - it) / DAY_MS + 1).toInt().coerceAtLeast(1) }
@@ -118,7 +117,7 @@ fun enjoyed(me: Me, now: Long, trialDays: Int?, ended: Boolean): Enjoyed {
         ended -> trialDays
         else -> null
     }
-    return Enjoyed(days, me.itemsTotal?.takeIf { it > 0 }, me.devicesUsed.takeIf { it > 1 })
+    return Enjoyed(days, me.itemsTotal?.takeIf { it > 0 })
 }
 
 /** How many of today's items were sent, as far as it can be told: what [me] said if that was today, plus what was sent since */
@@ -139,6 +138,17 @@ fun itemsTier(me: Me, meAt: Long, now: Long, sentSince: Int = 0): Tier {
         today >= (per * 4 + 4) / 5 -> Tier.BASE
         else -> Tier.NONE
     }
+}
+
+/**
+ * Is it worth asking the service for the real numbers after a send? From three before the line on, as in the web inbox: this phone
+ * knows what it sent and what has reached it since ([sentSince]); what went between other devices is known to the service alone.
+ */
+fun itemsWorthAsking(me: Me, meAt: Long, now: Long, sentSince: Int = 0): Boolean {
+    if (me.paid) return false
+    val per = me.itemsPerDay?.takeIf { it > 0 } ?: return false
+    val today = todayCount(me, meAt, now, sentSince) ?: return false
+    return today >= (per * 4 + 4) / 5 - 3
 }
 
 /** The day's items are used up or one from it: the pill may move */
@@ -227,8 +237,9 @@ class Moments(private val memory: MomentMemory) {
     /**
      * The card for the top of the home screen, if any: a paid plan just started or is about to end, or just ended; else the trial
      * ending or ended. [wallShowing]: a limit was just met and says so on screen, which comes before everything.
+     * [promo]: an offer for a limited time comes last, once, and not to someone who joined within the last day (still finding out what this is).
      */
-    fun homeCard(me: Me, now: Long, wallShowing: Boolean = false): Card? {
+    fun homeCard(me: Me, now: Long, wallShowing: Boolean = false, promo: Promo? = null): Card? {
         if (wallShowing) return null
         val cards = buildList {
             if (me.paid) {
@@ -243,6 +254,7 @@ class Moments(private val memory: MomentMemory) {
                     TrialStage.T1 -> add(Card(CardKind.T1, until.toString()))
                     else -> {}
                 }
+                if (promo != null && me.createdAt != null && now - me.createdAt >= DAY_MS) add(Card(CardKind.PROMO, promo.id))
             }
         }
         return cards.firstOrNull { !seen(it.kind.name, it.period) }

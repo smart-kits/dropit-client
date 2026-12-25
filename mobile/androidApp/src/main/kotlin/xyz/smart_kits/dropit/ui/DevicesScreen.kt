@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.text.withStyle
 import androidx.compose.runtime.collectAsState
 import xyz.smart_kits.dropit.shared.Pick
+import xyz.smart_kits.dropit.shared.canChoose
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.height
@@ -39,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -68,6 +70,7 @@ import xyz.smart_kits.dropit.shared.Qr
 import xyz.smart_kits.dropit.shared.Requests
 import xyz.smart_kits.dropit.shared.UpgradeFrom
 import xyz.smart_kits.dropit.shared.pairingLink
+import xyz.smart_kits.dropit.shared.placesOf
 import xyz.smart_kits.dropit.shared.peersFrom
 import xyz.smart_kits.dropit.ui.kit.Btn
 import xyz.smart_kits.dropit.ui.kit.Cta
@@ -100,23 +103,28 @@ private fun lastSeen(ctx: android.content.Context, at: Long?, now: Long): String
 
 /**
  * One device: its tile, its name with a tag ("this phone" beside it, "send only" under it so a long name keeps its room), when it was last
- * on, and what sits at the far end
+ * on, and what sits at the far end. With [onRename] the name carries a pencil and a tap on it opens the field for another name
  */
 @Composable
-internal fun DeviceRow(d: Peer, self: Boolean, now: Long, modifier: Modifier = Modifier, trailing: @Composable () -> Unit = {}) {
+internal fun DeviceRow(d: Peer, self: Boolean, now: Long, modifier: Modifier = Modifier, onRename: (() -> Unit)? = null, trailing: @Composable () -> Unit = {}) {
     val ctx = LocalContext.current
     val c = ink
     Row(
         modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconTile(if (self) Icons.Phone else Icons.Laptop, size = 40.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        IconTile(if (self) Icons.Phone else if (d.aiApp) Icons.Chat else Icons.Laptop, size = 40.dp)
+        val rename = stringResource(R.string.dev_rename)
+        Column(
+            Modifier.weight(1f).then(if (onRename == null) Modifier else Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClickLabel = rename, onClick = onRename).heightIn(min = 48.dp)),
+            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+        ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Txt(d.name, sans(15.5.sp, FontWeight.Medium, lineHeight = 21.sp), c.ink, Modifier.weight(1f, fill = false), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                if (onRename != null) Glyph(Icons.Pen, c.dim, size = 15.dp)
                 if (self) Tag(stringResource(R.string.label_this_phone), self = true)
             }
-            if (!self && !d.canReceive) Tag(stringResource(R.string.label_scope_send))
+            if (!self && !d.canReceive) Tag(stringResource(if (d.aiApp) R.string.label_ai_app else R.string.label_scope_send))
             val note = if (self) ctx.getString(R.string.dev_active_now) else lastSeen(ctx, d.lastSeenAt, now)
             // The second line, small and grey: the end of its number (so two devices with one name can be told apart), then when it was last on
             val line = listOfNotNull(deviceSuffix(d.id), note?.takeIf { it.isNotEmpty() }).joinToString(" · ")
@@ -186,6 +194,9 @@ fun DevicesScreen(resumed: Int, go: (Screen) -> Unit, onBack: () -> Unit, onSign
     var removing by remember { mutableStateOf<Peer?>(null) }
     var removingNow by remember { mutableStateOf<String?>(null) }
     var leaving by remember { mutableStateOf(false) }
+    var naming by remember { mutableStateOf<Peer?>(null) }
+    var deleting by remember { mutableStateOf(false) }      // asked
+    var deletingNow by remember { mutableStateOf(false) }   // answered, and on its way
     var signingOut by remember { mutableStateOf(false) }
     var refused by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf(false) }
@@ -214,7 +225,8 @@ fun DevicesScreen(resumed: Int, go: (Screen) -> Unit, onBack: () -> Unit, onSign
     PageWithBar(
         stringResource(R.string.label_devices), onBack,
         bar = { CtaBar { Cta(stringResource(R.string.label_add_device), { go(Screen.AddDevice) }, icon = Icons.Plus) } },
-        trailing = { devices?.let { Txt(stringResource(R.string.set_devices_count, it.size, limit), mono(13.sp), c.dim, Modifier.padding(end = 4.dp)) } },
+        // Not before the plan's number is known: "2 / 0" would say something untrue
+        trailing = { devices?.takeIf { limit > 0 }?.let { Txt(stringResource(R.string.set_devices_count, placesOf(it).size, limit), mono(13.sp), c.dim, Modifier.padding(end = 4.dp)) } },
     ) {
         val list = devices
         // Which account this is: a short code, selectable so it can be copied and read out
@@ -229,7 +241,7 @@ fun DevicesScreen(resumed: Int, go: (Screen) -> Unit, onBack: () -> Unit, onSign
                 val now = remember(list) { System.currentTimeMillis() }
                 val receivers = peers.receivers(list)
                 // The default means something only when there is a choice: two other devices that can receive, or more
-                val choose = receivers.size >= 2
+                val choose = canChoose(receivers)
                 val pick = Pick.forSending(receivers, default)
                 if (choose) {
                     Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -259,11 +271,12 @@ fun DevicesScreen(resumed: Int, go: (Screen) -> Unit, onBack: () -> Unit, onSign
                     )
                 }
                 // Every place in use: said as a plain line; what to do about it is in it (remove one, or, for a free account, Paid)
-                if (limit > 0 && list.size >= limit) {
+                val used = placesOf(list).size
+                if (limit > 0 && used >= limit) {
                     val plans = ctx.app.plans
                     val upgrade = account?.paid == false && BuildConfig.PAYMENTS && plans.offering
                     Txt(
-                        if (upgrade) stringResource(R.string.mo_n3_up, list.size, limit, plans.paid.devices) else stringResource(R.string.mo_n3, list.size, limit),
+                        if (upgrade) stringResource(R.string.mo_n3_up, used, limit, plans.paid.devices) else stringResource(R.string.mo_n3, used, limit),
                         sans(13.sp, lineHeight = 19.sp).copy(fontFeatureSettings = "tnum"), c.dim, Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp),
                     )
                 }
@@ -272,7 +285,7 @@ fun DevicesScreen(resumed: Int, go: (Screen) -> Unit, onBack: () -> Unit, onSign
                     list.sortedByDescending { it.id == me }.forEach { d ->
                         val self = d.id == me
                         xyz.smart_kits.dropit.ui.kit.Panel {
-                            DeviceRow(d, self = self, now = now) {
+                            DeviceRow(d, self = self, now = now, onRename = { naming = d }) {
                                 if (self) SignOutCell { leaving = true } else {
                                     if (choose) {
                                         Rule()
@@ -295,7 +308,17 @@ fun DevicesScreen(resumed: Int, go: (Screen) -> Unit, onBack: () -> Unit, onSign
                     Txt(stringResource(R.string.panel_keep_one), sans(12.5.sp, lineHeight = 17.5.sp), c.red)
                 }
                 removingNow?.let { n -> Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { xyz.smart_kits.dropit.ui.kit.Spinner(c.dim, 14.dp); Txt(stringResource(R.string.removing_device, n), sans(13.sp), c.dim) } }
+                xyz.smart_kits.dropit.ui.kit.Panel(Modifier.padding(top = 14.dp)) {
+                    xyz.smart_kits.dropit.ui.kit.PanelRow(stringResource(R.string.label_connect_ai), icon = Icons.Chat, sub = stringResource(R.string.ai_entry_sub), onClick = { go(Screen.ConnectAi) }) {
+                        Glyph(Icons.Chevron, c.dim, size = 18.dp)
+                    }
+                }
                 Txt(stringResource(R.string.dev_remove_note), sans(12.5.sp, lineHeight = 18.5.sp), c.dim, Modifier.padding(start = 4.dp, end = 4.dp, top = 12.dp))
+                // Last on the page and plain: it can't be undone
+                Txt(
+                    stringResource(R.string.acct_delete), sans(13.5.sp, FontWeight.SemiBold), c.red,
+                    Modifier.padding(top = 10.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { deleting = true }.heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 14.dp),
+                )
             }
         }
         error?.let {
@@ -306,7 +329,7 @@ fun DevicesScreen(resumed: Int, go: (Screen) -> Unit, onBack: () -> Unit, onSign
 
     removing?.let { d ->
         Confirm(
-            stringResource(R.string.dev_remove_ask, d.name), stringResource(R.string.dev_remove_body), stringResource(R.string.remove),
+            stringResource(R.string.dev_remove_ask, d.name), stringResource(if (d.aiApp) R.string.dev_remove_app_body else R.string.dev_remove_body), stringResource(R.string.remove),
             onConfirm = {
                 removing = null
                 removingNow = d.name
@@ -323,30 +346,100 @@ fun DevicesScreen(resumed: Int, go: (Screen) -> Unit, onBack: () -> Unit, onSign
             onDismiss = { removing = null },
         )
     }
+    naming?.let { d ->
+        NameDialog(
+            d.name,
+            onSave = { name ->
+                naming = null
+                scope.launch {
+                    val saved = try { ctx.app.client.send(Requests.rename(d.id, name)); true } catch (e: Throwable) { error = e; false }
+                    ctx.app.peers.refresh()
+                    if (saved) round++
+                }
+            },
+            onDismiss = { naming = null },
+        )
+    }
+    if (deleting) {
+        Confirm(
+            stringResource(R.string.acct_delete_ask), stringResource(if (account?.paid == true) R.string.acct_delete_body_paid else R.string.acct_delete_body),
+            stringResource(R.string.acct_delete_yes),
+            onConfirm = {
+                deleting = false; deletingNow = true
+                scope.launch {
+                    try {
+                        ctx.app.account.delete()
+                        onSignedOut()
+                    } catch (e: Throwable) { error = e; deletingNow = false }
+                }
+            },
+            onDismiss = { deleting = false },
+        )
+    }
     if (leaving) {
         Confirm(
             stringResource(R.string.sign_out_ask), stringResource(R.string.sign_out_body), stringResource(R.string.sign_out_confirm),
             onConfirm = {
                 leaving = false; signingOut = true
-                scope.launch { ctx.app.account.signOut(); ctx.app.letters.clear(); ctx.app.peers.reset(); onSignedOut() }
+                scope.launch { ctx.app.account.signOut(); onSignedOut() }
             },
             onDismiss = { leaving = false },
         )
     }
     // Leaving waits for the service for a few seconds at most; until then the screen says so and takes no more taps
-    if (signingOut) {
+    if (signingOut || deletingNow) {
         Box(
             Modifier.matchParentSize().background(c.ground.copy(alpha = .85f)).clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = {}),
             contentAlignment = Alignment.Center,
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 xyz.smart_kits.dropit.ui.kit.Spinner(c.ink, 20.dp)
-                Txt(stringResource(R.string.signing_out), sans(15.sp), c.ink)
+                Txt(stringResource(if (deletingNow) R.string.acct_deleting else R.string.signing_out), sans(15.sp), c.ink)
             }
         }
     }
     }
 }
+
+/** Another name for a device: the field is ready to type in, with the old name selected */
+@Composable
+private fun NameDialog(name: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+    val c = ink
+    val label = stringResource(R.string.dev_rename_title)
+    var input by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(name, androidx.compose.ui.text.TextRange(0, name.length))) }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val done = { input.text.trim().let { if (it.isEmpty() || it == name) onDismiss() else onSave(it) } }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = c.paper,
+        title = { Txt(label, sans(17.sp, FontWeight.SemiBold), c.ink) },
+        text = {
+            androidx.compose.foundation.text.BasicTextField(
+                value = input,
+                onValueChange = { if (it.text.length <= NAME_MAX) input = it },
+                modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = label },
+                singleLine = true,
+                textStyle = sans(16.sp).copy(color = c.ink),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(c.red),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { done() }),
+                decorationBox = { field ->
+                    Box(Modifier.heightIn(min = 48.dp).border(1.2.dp, c.navy, RoundedCornerShape(8.dp)).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) { field() }
+                },
+            )
+            LaunchedEffect(Unit) { focus.requestFocus() }
+        },
+        confirmButton = {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Btn(stringResource(R.string.action_cancel), onDismiss, Modifier.weight(1f))
+                Btn(stringResource(R.string.save), { done() }, Modifier.weight(1f), solid = true)
+            }
+        },
+    )
+}
+
+/** What the service keeps of a name; it cuts the rest */
+private const val NAME_MAX = 64
 
 /**
  * A code for another device to join with, as large type and as a QR code. When every slot is in use the
@@ -364,7 +457,7 @@ fun AddDeviceScreen(go: (Screen) -> Unit, onBack: () -> Unit) {
     var expiresAt by remember { mutableStateOf(0L) }
     var left by remember { mutableStateOf(0L) }
     var error by remember { mutableStateOf<Throwable?>(null) }
-    var joined by remember { mutableStateOf<String?>(null) }
+    var joined by remember { mutableStateOf<Peer?>(null) }
     var round by remember { mutableStateOf(0) }
     val me = ctx.app.store.deviceId
 
@@ -382,12 +475,14 @@ fun AddDeviceScreen(go: (Screen) -> Unit, onBack: () -> Unit) {
         if (finished == null) error = OfflineError(AttemptTimeout())
     }
     val list = devices
-    val full = list != null && limit != null && list.size >= limit!!
+    // Only what holds a place counts, or can give one up: a connected AI app does neither
+    val held = list?.let(::placesOf)
+    val full = held != null && limit != null && held.size >= limit!!
     // Every place in use is a limit met: the pill at the top of the home screen may move for a day
     LaunchedEffect(full) { if (full) ctx.app.moments.markWall(System.currentTimeMillis()) }
     // Every place in use: the device idle longest is taken by default, so the code shows at once; "Change" opens the list
     LaunchedEffect(list, full) {
-        if (full && replace == null && !choosing) replace = list.orEmpty().filter { it.id != me }.minByOrNull { it.lastSeenAt ?: 0L }
+        if (full && replace == null && !choosing) replace = held.orEmpty().filter { it.id != me }.minByOrNull { it.lastSeenAt ?: 0L }
     }
     // A code is asked for once it is known whose place it takes (or that there is room)
     LaunchedEffect(list, replace, round) {
@@ -410,21 +505,22 @@ fun AddDeviceScreen(go: (Screen) -> Unit, onBack: () -> Unit) {
         var tick = 0
         while (code != null && joined == null) {
             left = (expiresAt - System.currentTimeMillis()).coerceAtLeast(0)
-            if (left == 0L) break
-            if (tick++ % 4 == 3) {
+            // Every 4 s, and once more as the code runs out: it may have been used in its last seconds
+            if (left == 0L || tick++ % 4 == 3) {
                 runCatching { peersFrom(ctx.app.client.send(Requests.devices()).data) }.getOrNull()
-                    ?.firstOrNull { it.id !in before }?.let { joined = it.name; ctx.app.peers.refresh() }
+                    ?.firstOrNull { it.id !in before && !it.aiApp }?.let { joined = it; ctx.app.peers.refresh() }
             }
+            if (left == 0L) break
             delay(1000)
         }
     }
 
     // Another device came in: said as a screen of its own, not a line in the middle of the old one
-    joined?.let { name ->
+    joined?.let { device ->
         // Room for one more only when the new one did not take a place over: a device was replaced, or the places were already full
-        val roomLeft = replace == null && list != null && limit != null && list.size + 1 < limit!!
+        val roomLeft = replace == null && held != null && limit != null && held.size + 1 < limit!!
         DeviceJoined(
-            name, replaced = replace?.name, onDone = onBack,
+            device, replaced = replace?.name, onDone = onBack,
             onAnother = if (roomLeft) ({
                 joined = null; code = null; devices = null; replace = null; choosing = false; round++
             }) else null,
@@ -433,11 +529,12 @@ fun AddDeviceScreen(go: (Screen) -> Unit, onBack: () -> Unit) {
     }
     Page(stringResource(R.string.label_add_device), onBack) {
         when {
-            full && (replace == null || choosing) && list != null -> {
-                Txt(stringResource(R.string.add_full, list.size), sans(14.sp, lineHeight = 21.sp), c.ink, Modifier.padding(top = 4.dp, bottom = 10.dp, start = 2.dp))
+            full && (replace == null || choosing) && held != null -> {
+                Txt(stringResource(R.string.add_full, held.size), sans(14.sp, lineHeight = 21.sp), c.ink, Modifier.padding(top = 4.dp, bottom = 4.dp, start = 2.dp))
+                Txt(stringResource(R.string.add_ai), sans(12.5.sp, lineHeight = 18.5.sp), c.dim, Modifier.padding(bottom = 10.dp, start = 2.dp))
                 val now = remember(list) { System.currentTimeMillis() }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    list.filter { it.id != me }.forEach { d ->
+                    held.filter { it.id != me }.forEach { d ->
                         xyz.smart_kits.dropit.ui.kit.Panel { DeviceRow(d, self = false, now = now) { Btn(stringResource(R.string.add_replace), { if (replace?.id != d.id) code = null; replace = d; choosing = false }, small = true) } }
                     }
                 }
@@ -464,8 +561,11 @@ fun AddDeviceScreen(go: (Screen) -> Unit, onBack: () -> Unit) {
                             Txt(stringResource(R.string.add_expired), sans(13.sp), c.red, Modifier.padding(top = 12.dp))
                             Btn(stringResource(R.string.add_new_code), { round++ }, Modifier.padding(top = 12.dp), small = true)
                         }
-                        replace?.let { Txt(stringResource(R.string.add_replaces, it.name), sans(12.5.sp), c.dim, Modifier.padding(top = 10.dp)) }
-                        if (replace != null && list != null && list.size > 2) Btn(stringResource(R.string.add_change), { choosing = true }, Modifier.padding(top = 6.dp), small = true)
+                        replace?.let {
+                            Txt(stringResource(R.string.add_replaces, it.name), sans(12.5.sp), c.dim, Modifier.padding(top = 10.dp))
+                            Txt(stringResource(R.string.add_ai), sans(12.5.sp, lineHeight = 18.5.sp), c.dim, Modifier.padding(top = 4.dp))
+                        }
+                        if (replace != null && held != null && held.size > 2) Btn(stringResource(R.string.add_change), { choosing = true }, Modifier.padding(top = 6.dp), small = true)
                     }
                 }
                 // What to do on the other device, in two steps
@@ -496,11 +596,15 @@ fun AddDeviceScreen(go: (Screen) -> Unit, onBack: () -> Unit) {
 
 /**
  * A device has joined: the envelope with a device in it and a tick on its corner, who it is, what that means, and the way out (Done),
- * with "Add another" quietly under it when a place is left.
+ * with "Not your device? Remove it" under it and "Add another" when a place is left.
  */
 @Composable
-private fun DeviceJoined(name: String, replaced: String?, onDone: () -> Unit, onAnother: (() -> Unit)?) {
+private fun DeviceJoined(device: Peer, replaced: String?, onDone: () -> Unit, onAnother: (() -> Unit)?) {
     val c = ink
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var removing by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf<Throwable?>(null) }
     Column(Modifier.fillMaxSize().background(c.ground).safeDrawingPadding()) {
         xyz.smart_kits.dropit.ui.kit.TitleBar(stringResource(R.string.label_add_device), onDone, Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp))
         // The picture and the words sit in the middle of what is left, the button stays at the bottom
@@ -519,7 +623,7 @@ private fun DeviceJoined(name: String, replaced: String?, onDone: () -> Unit, on
                     ) { Glyph(Icons.Check, if (c.dark) Color(0xFF0E1626) else Color.White, size = 38.dp) }
                 }
                 Txt(
-                    stringResource(R.string.add_joined, name), sans(26.sp, FontWeight.Bold, lineHeight = 32.sp), c.ink,
+                    stringResource(R.string.add_joined, device.name), sans(26.sp, FontWeight.Bold, lineHeight = 32.sp), c.ink,
                     Modifier.padding(top = 56.dp).semantics { heading() }, align = androidx.compose.ui.text.style.TextAlign.Center,
                 )
                 Txt(
@@ -533,7 +637,25 @@ private fun DeviceJoined(name: String, replaced: String?, onDone: () -> Unit, on
             }
         }
         CtaBar {
+            failed?.let { ErrorLine(errorText(it), Modifier.padding(bottom = 10.dp)) }
             Cta(stringResource(R.string.ob_done), onDone)
+            // No second question: whoever used the code can read everything until this is pressed, and pairing again undoes a slip
+            Txt(
+                stringResource(if (removing) R.string.removing_device else R.string.add_not_yours, device.name), sans(14.5.sp, FontWeight.SemiBold), c.red,
+                Modifier.fillMaxWidth().clickable(enabled = !removing, role = Role.Button) {
+                    removing = true
+                    failed = null
+                    scope.launch {
+                        val error = try { ctx.app.client.send(Requests.revoke(device.id, notMine = true)); null } catch (e: Throwable) { e }
+                        // Already removed from another device: that is what was asked for
+                        if (error == null || (error as? xyz.smart_kits.dropit.shared.ApiError)?.code == "NOT_FOUND") {
+                            ctx.app.peers.refresh()
+                            onDone()
+                        } else { failed = error; removing = false }
+                    }
+                }.heightIn(min = 48.dp).padding(top = 14.dp),
+                align = androidx.compose.ui.text.style.TextAlign.Center,
+            )
             if (onAnother != null) Txt(
                 stringResource(R.string.add_another), sans(14.5.sp, FontWeight.SemiBold), c.navy,
                 Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onAnother).heightIn(min = 48.dp).padding(top = 14.dp),

@@ -4,7 +4,10 @@ import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.OpenableColumns
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkInfo
@@ -20,6 +23,9 @@ import xyz.smart_kits.dropit.shared.copyStalled
 import xyz.smart_kits.dropit.shared.holdStep
 import xyz.smart_kits.dropit.shared.intakeUriOk
 import xyz.smart_kits.dropit.shared.randomGroupId
+import xyz.smart_kits.dropit.ui.Shots
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -70,6 +76,12 @@ data class Job(
     val to: List<String> = emptyList(),
     /** Their names when it was held, for saying who it went to */
     val toNames: List<String> = emptyList(),
+    /** It found no connection and goes out by itself when there is one */
+    val waiting: Boolean = false,
+    /** Handed over by another app (or the clipboard): its words are not the person's own */
+    val shared: Boolean = false,
+    /** What the person wrote beside it before it went: it travels with it, in the same send */
+    val note: String? = null,
 )
 
 /** What the service numbered the items, in the batch's own order (the text, then the files), whatever order they finished in */
@@ -91,36 +103,46 @@ class Outbox(private val context: Context) {
     fun drop(id: String) { dir(id).deleteRecursively() }
 
     /**
-     * Copy what was handed over into the outbox. Runs while the handing-over screen is still open. [to] is who it goes to; without it,
+     * Copy what was handed over into the outbox. Runs while the other app's files can still be read (its screen is open, or IntakeService
+     * holds the permission). [id]: given when the drop was named before it was taken in. [to] is who it goes to; without it,
      * this phone's default (everyone unless the person chose some devices): the share sheet, the tile and the clipboard all send this way.
      *
      * Not everything is copied: a file the plan would refuse (its size is read first, from the provider, and the copy stops at the limit
      * when the size was not said) and the files past the tenth are listed with their size but never read, so a big or long share does not
      * fill the phone only to be told no.
      */
-    fun hold(inbound: Inbound, to: Targets? = null): Job {
+    fun hold(inbound: Inbound, to: Targets? = null, id: String = UUID.randomUUID().toString(), shared: Boolean = false): Job {
         val targets = to ?: context.app.peers.defaultTargets()
-        val limit = context.app.account.cachedItemBytesLimit()
-        val id = UUID.randomUUID().toString()
+        var limit = context.app.account.cachedItemBytesLimit()
+        var asked = false
         val d = dir(id).apply { mkdirs() }
         val files = mutableListOf<HeldFile>()
         var unreadable = 0
         inbound.streams.forEachIndexed { k, s ->
             if (holdStep(files.size, null, null) == HoldStep.TOO_MANY) { files += HeldFile("", null, null, 0); return@forEachIndexed }
-            val held = copyIn(Uri.parse(s), File(d, "f$k"), limit)
+            fun copy() = copyIn(Uri.parse(s), File(d, "f$k"), limit, shot = s in inbound.shots)
+            var held = copy()
+            // Too large for the plan this phone last heard of. It may have been upgraded since, on a computer: asked once before saying no,
+            // and here, because the file can only be read now
+            if (held?.copied == false && !asked) {
+                asked = true
+                val now = runBlocking { withTimeoutOrNull(ASK_PLAN_MS) { context.app.account.me(fresh = true) } }?.itemBytesLimit
+                if (now != null && now > (limit ?: Long.MAX_VALUE)) { limit = now; held = copy() }
+            }
             if (held == null) unreadable++ else files += held
         }
-        return Job(id, text = inbound.text, title = inbound.title, files = files, unreadable = unreadable, to = targets.ids, toNames = targets.names)
+        return Job(id, text = inbound.text, title = inbound.title, files = files, unreadable = unreadable, to = targets.ids, toNames = targets.names, shared = shared)
             .also(::save)
     }
 
     /**
-     * One handed-over file, copied in. Only what another app's content provider serves is read ([intakeUriOk]). The reading runs on its
+     * One handed-over file, copied in. Only what another app's content provider serves is read ([intakeUriOk]), and a
+     * picture from the envelope's own camera button. The reading runs on its
      * own thread and is given up on when it stops moving (20 seconds without the file opening, or without its next piece), so a provider that never
      * answers cannot hold the thread that is taking the share in. Null when it cannot be had.
      */
-    private fun copyIn(uri: Uri, to: File, limit: Long?): HeldFile? {
-        if (!intakeUriOk(uri.scheme, uri.authority, context.packageName)) return null
+    private fun copyIn(uri: Uri, to: File, limit: Long?, shot: Boolean): HeldFile? {
+        if (!(shot && Shots.isShot(context, uri)) && !intakeUriOk(uri.scheme, uri.authority, context.packageName)) return null
         val beat = AtomicLong(SystemClock.elapsedRealtime())
         val stop = AtomicBoolean(false)
         val task = copier.submit<HeldFile?> { read(uri, to, limit, beat, stop) }
@@ -198,6 +220,8 @@ class Outbox(private val context: Context) {
     fun start(id: String, toAll: Boolean = false): UUID? = synchronized(startLock) {
         val work = WorkManager.getInstance(context)
         if (inFlight(work.getWorkInfosForUniqueWork(id).get().map { it.state })) return null
+        // The run that waited for a connection has it right now: that one goes on
+        if (SendWorker.isSending(id)) return null
         if (toAll) load(id)?.let { save(it.copy(to = emptyList(), toNames = emptyList())) }
         val req = OneTimeWorkRequestBuilder<SendWorker>()
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
@@ -209,6 +233,34 @@ class Outbox(private val context: Context) {
         req.id
     }
 
+    /**
+     * Have it sent by itself once the phone has a connection: the system starts it then, also after dropit was closed or the phone
+     * restarted. With a connection but no answer from the service it is tried again 1, 2, 3... minutes later. It has a name of its own,
+     * apart from the run a person starts, so Retry never has to take a run away from it; the two never send at the same time
+     * ([SendWorker.isSending]), and whichever comes second finds nothing left to send.
+     */
+    fun later(id: String) {
+        val req = OneTimeWorkRequestBuilder<SendWorker>()
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setInitialDelay(20, TimeUnit.SECONDS)
+            .setBackoffCriteria(BackoffPolicy.LINEAR, 1, TimeUnit.MINUTES)
+            .setInputData(workDataOf(SendWorker.JOB to id, SendWorker.AUTO to true))
+            .addTag(SendWorker.TAG)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork("later:$id", ExistingWorkPolicy.KEEP, req)
+    }
+
+    /**
+     * The person cleared this drop and the undo is over: a run that is going or waiting stops, and the held copies go. A run that is
+     * going clears up after itself ([cancelledByPerson]).
+     */
+    fun cancel(id: String) {
+        val work = WorkManager.getInstance(context)
+        work.cancelUniqueWork(id)
+        work.cancelUniqueWork("later:$id")
+        if (!SendWorker.isSending(id)) drop(id)
+    }
+
     /** Failed drops are kept for retrying; after a week they are only clutter */
     fun sweep(maxAgeMs: Long = 7L * 86_400_000) {
         val cutoff = System.currentTimeMillis() - maxAgeMs
@@ -216,6 +268,9 @@ class Outbox(private val context: Context) {
     }
 
     companion object {
+        /** No answer about the plan by then: the limit last heard of holds */
+        private const val ASK_PLAN_MS = 5_000L
+
         private val startLock = Any()
         private val copier = Executors.newCachedThreadPool { r -> Thread(r, "dropit-copy").apply { isDaemon = true } }
 

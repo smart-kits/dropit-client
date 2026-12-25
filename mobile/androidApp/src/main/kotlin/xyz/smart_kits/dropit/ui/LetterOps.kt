@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -22,6 +23,9 @@ import xyz.smart_kits.dropit.shared.state
 import xyz.smart_kits.dropit.work.Outbox
 import androidx.work.WorkManager
 import kotlinx.coroutines.flow.first
+
+/** Files on their way to the phone at the same time when several are saved at once */
+private const val DOWNLOADS_AT_ONCE = 3
 
 /**
  * What the list's buttons do, and what is in flight: files being saved, why a save failed, the one line a letter says about
@@ -110,7 +114,7 @@ class LetterOps(private val ctx: Context, private val scope: CoroutineScope) {
         }
     }
 
-    /** Every file of these letters that can still be saved, one after another; stops where today's downloads are used up */
+    /** Every file of these letters that can still be saved, a few at a time; stops where today's downloads are used up */
     fun saveAll(letters: List<Letter>) {
         val now = System.currentTimeMillis()
         val todo = letters.filter { !it.mine }.flatMap { l ->
@@ -120,18 +124,30 @@ class LetterOps(private val ctx: Context, private val scope: CoroutineScope) {
         saving = saving + left
         scope.launch {
             try {
-                for ((l, s) in todo) {
-                    ensureSaved(l, s)
-                    left -= s
-                    if (failures[s] == SaveFailure.LIMIT) break
-                }
+                saveEach(todo) { left -= it }
             } finally {
                 saving = saving - left
             }
         }
     }
 
-    /** Files that can still be saved, tried one after another; each shows its own state meanwhile */
+    /** Three at a time, started in order (as sending does): one big file does not hold up the small ones after it. All on the main thread, so plain counting will do */
+    private suspend fun saveEach(todo: List<Pair<Letter, Long>>, after: (Long) -> Unit = {}) = coroutineScope {
+        var next = 0
+        var full = false
+        repeat(minOf(DOWNLOADS_AT_ONCE, todo.size)) {
+            launch {
+                while (!full && next < todo.size) {
+                    val (letter, seq) = todo[next++]
+                    ensureSaved(letter, seq)
+                    after(seq)
+                    if (failures[seq] == SaveFailure.LIMIT) full = true
+                }
+            }
+        }
+    }
+
+    /** Files that can still be saved, tried a few at a time; each shows its own state meanwhile */
     fun saveAll(letter: Letter) {
         val now = System.currentTimeMillis()
         val todo = letter.files.filter { !letter.mine && it.state(now) == FileState.AVAILABLE && failures[it.seq] != SaveFailure.UNSUPPORTED }
@@ -140,7 +156,7 @@ class LetterOps(private val ctx: Context, private val scope: CoroutineScope) {
         saving = saving + seqs
         scope.launch {
             try {
-                for (s in seqs) ensureSaved(letter, s)
+                saveEach(seqs.map { letter to it })
             } finally {
                 saving = saving - seqs
             }
@@ -217,7 +233,7 @@ class LetterOps(private val ctx: Context, private val scope: CoroutineScope) {
             Act.OPEN_FILE -> letter.files.firstOrNull()?.let { open(letter, it) }
             Act.SHARE -> share(listOf(letter))
             Act.COPY_IMAGE -> letter.files.firstOrNull()?.let { copyImage(letter, it) }
-            Act.CLEAR -> clear()
+            Act.CLEAR, Act.CANCEL_SEND -> clear()
             Act.RESEND -> onResend(letter)
             Act.RETRY_SEND -> retrySend(letter, toAll = false)
             Act.SEND_ALL -> retrySend(letter, toAll = true)

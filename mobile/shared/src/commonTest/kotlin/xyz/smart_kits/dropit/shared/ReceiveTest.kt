@@ -147,6 +147,13 @@ class ReceiveTest {
 
     // ── What a notice says ──
 
+    @Test fun `what an AI made is marked and announced like anything else`() {
+        val page = pullPage(parse(200, """{"items":[{"seq":1,"device_id":"d_other","kind":"text","raw":"42","meta":{"agent":{"re":9}}},{"seq":2,"device_id":"d_other","kind":"text","raw":"x"}]}"""), 0)
+        val a = arrive(page.items)
+        assertEquals(mapOf("s1" to true, "s2" to false), a.letters.associate { it.id to it.ai })
+        assertEquals(setOf("s1", "s2"), a.notices.map { it.id }.toSet())
+    }
+
     @Test fun `U-N1 text - its first lines - Copy first`() {
         val n = noticeFor(Letter("s1", false, 1, kind = "text", text = "hello\nworld"))
         assertEquals("hello\nworld", n.body)

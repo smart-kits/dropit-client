@@ -20,8 +20,6 @@ import xyz.smart_kits.dropit.shared.OfflineError
 import xyz.smart_kits.dropit.shared.Requests
 import xyz.smart_kits.dropit.shared.downloadsResumeAt
 import xyz.smart_kits.dropit.shared.freshAddress
-import java.net.HttpURLConnection
-import java.net.URL
 
 /**
  * Saves a received file on a tap: a picture into the gallery (Pictures/dropit), anything else into Downloads (Downloads/dropit).
@@ -84,34 +82,25 @@ class Downloader(private val context: Context, private val client: DropitClient,
         // neither may take the app down, and an entry already made must not be left half there
         val target = try { resolver.insert(collection, values) } catch (e: Exception) { null }
             ?: return@withContext Result.Failed
-        val connection = try {
-            (URL(address).openConnection() as HttpURLConnection).apply { connectTimeout = 15_000; readTimeout = 60_000 }
-        } catch (e: Exception) {
-            runCatching { resolver.delete(target, null, null) }
-            return@withContext Result.Failed
-        }
         // An IOException while writing is the phone's storage (full, or refused), not the network: said as a failure, not "offline"
         var storageFailed = false
+        var sink: java.io.OutputStream? = null
         try {
-            when (connection.responseCode) {
+            var total = file.size
+            var got = 0L
+            var shown = -1
+            val answer = client.download(address, onOpen = { size ->
+                sink = resolver.openOutputStream(target) ?: throw IllegalStateException("no output")
+                if (size != null) total = size
+            }) { bytes, n ->
+                try { sink!!.write(bytes, 0, n) } catch (e: java.io.IOException) { storageFailed = true; throw e }
+                got += n
+                val percent = if (total > 0) (got * 100 / total).toInt().coerceIn(0, 99) else -1   // 100 is said by "saved"
+                if (percent > shown) { shown = percent; onProgress(percent) }
+            }
+            when (answer.status) {
                 200 -> {
-                    val out = resolver.openOutputStream(target) ?: throw IllegalStateException("no output")
-                    val total = connection.contentLengthLong.takeIf { it > 0 } ?: file.size
-                    var got = 0L
-                    var shown = -1
-                    connection.inputStream.use { input ->
-                        out.use { sink ->
-                            val buffer = ByteArray(64 * 1024)
-                            while (true) {
-                                val n = input.read(buffer)
-                                if (n < 0) break
-                                try { sink.write(buffer, 0, n) } catch (e: java.io.IOException) { storageFailed = true; throw e }
-                                got += n
-                                val percent = if (total > 0) (got * 100 / total).toInt().coerceIn(0, 99) else -1   // 100 is said by "saved"
-                                if (percent > shown) { shown = percent; onProgress(percent) }
-                            }
-                        }
-                    }
+                    try { sink!!.close() } catch (e: java.io.IOException) { storageFailed = true; throw e }
                     resolver.update(target, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
                     // A picture gets a small copy of itself, so the list can show it from now on
                     val small = letters.thumb(context, target, "${letter.id}-$seq", file.mime)
@@ -119,7 +108,7 @@ class Downloader(private val context: Context, private val client: DropitClient,
                     context.app.store.downloadLimitUntil = 0     // it worked: whatever the limit was, it is over
                     Result.Saved(target.toString())
                 }
-                429 -> { resolver.delete(target, null, null); Result.LimitToday(noteLimit(retryAfter(connection))) }
+                429 -> { resolver.delete(target, null, null); Result.LimitToday(noteLimit(answer.retryAfter)) }
                 404 -> { resolver.delete(target, null, null); letters.update(letter.id, seq) { it.copy(expires = 0) }; Result.Expired }
                 else -> { resolver.delete(target, null, null); Result.Failed }
             }
@@ -133,7 +122,7 @@ class Downloader(private val context: Context, private val client: DropitClient,
             runCatching { resolver.delete(target, null, null) }
             Result.Failed
         } finally {
-            connection.disconnect()
+            runCatching { sink?.close() }
         }
     }
 
@@ -151,12 +140,6 @@ class Downloader(private val context: Context, private val client: DropitClient,
 
     /** When downloads start again (epoch ms), if a save found them used up and that time has not come yet; null otherwise. Survives the app being closed */
     fun limitUntil(nowMs: Long = System.currentTimeMillis()): Long? = context.app.store.downloadLimitUntil.takeIf { it > nowMs }
-
-    /** How many seconds the service says until downloads start again (`retry_after` in its answer); null when it did not say */
-    private fun retryAfter(connection: HttpURLConnection): Long? = runCatching {
-        val body = connection.errorStream?.use { it.readBytes().take(4096).toByteArray().decodeToString() } ?: return@runCatching null
-        Regex("\"retry_after\"\\s*:\\s*(\\d+)").find(body)?.groupValues?.get(1)?.toLong()
-    }.getOrNull()
 
     /** Whether what was saved is still there: the person may have deleted it from the phone */
     fun stillThere(uri: String): Boolean = runCatching { context.contentResolver.openInputStream(Uri.parse(uri))?.use { true } ?: false }.getOrDefault(false)

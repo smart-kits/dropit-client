@@ -21,6 +21,9 @@ class ClientTest {
         override suspend fun token() = token
         override suspend fun endpoints() = endpointsSaved
         override suspend fun setEndpoints(list: List<String>) { endpointsSaved = list }
+        var missed: String? = null
+        override suspend fun missed() = missed
+        override suspend fun setMissed(list: String?) { missed = list }
     }
 
     private val json = headersOf(HttpHeaders.ContentType, "application/json")
@@ -87,7 +90,7 @@ class ClientTest {
         }
         val store = Store(listOf("https://a.example", "https://b.example"))
         val waits = mutableListOf<Long>()
-        val answer = DropitClient(HttpClient(engine), store, listOf("https://b.example"), sleep = { waits += it }).send(Requests.me())
+        val answer = DropitClient(HttpClient(engine), store, listOf("https://b.example", "https://a.example"), sleep = { waits += it }).send(Requests.me())
         assertEquals("free", answer.str("plan"))
         assertEquals(listOf("a.example", "a.example", "a.example", "b.example"), seen)
         assertEquals(RETRY_MS, waits)
@@ -100,7 +103,7 @@ class ClientTest {
             seen += req.url.host
             respond("""{"error":"RATE_LIMITED","window":"hour"}""", HttpStatusCode.TooManyRequests, json)
         }
-        val client = DropitClient(HttpClient(engine), Store(listOf("https://a.example", "https://b.example")), sleep = {})
+        val client = DropitClient(HttpClient(engine), Store(listOf("https://a.example", "https://b.example")), listOf("https://b.example", "https://a.example"), sleep = {})
         val err = assertFailsWith<ApiError> { client.send(Requests.ingestText("text", "x", null, 1)) }
         assertEquals("RATE_LIMITED", err.code)
         assertEquals(listOf("a.example"), seen)
@@ -109,7 +112,7 @@ class ClientTest {
     @Test fun `U-R3 a send gets through after two dropped connections`() = runTest {
         var drops = 2
         val engine = MockEngine { if (drops-- > 0) dropped() else respond("""{"seq":9}""", HttpStatusCode.OK, json) }
-        val answer = DropitClient(HttpClient(engine), Store(listOf("https://a.example")), listOf(), sleep = {})
+        val answer = DropitClient(HttpClient(engine), Store(listOf("https://a.example")), listOf("https://a.example"), sleep = {})
             .send(Requests.ingestText("text", "x", null, 1))
         assertEquals(9L, answer.seq)
     }
@@ -117,7 +120,7 @@ class ClientTest {
     @Test fun `U-R4 U-R5 joining is sent once per address · and no answer anywhere is offline`() = runTest {
         val seen = mutableListOf<String>()
         val engine = MockEngine { req -> seen += req.url.host; dropped() }
-        val client = DropitClient(HttpClient(engine), Store(listOf("https://a.example")), listOf("https://b.example"), sleep = {})
+        val client = DropitClient(HttpClient(engine), Store(listOf("https://a.example")), listOf("https://b.example", "https://a.example"), sleep = {})
         assertFailsWith<OfflineError> { client.send(Requests.claim("ABC123", "Redmi", null, null)) }
         assertEquals(listOf("a.example", "b.example"), seen)
     }
@@ -148,5 +151,55 @@ class ClientTest {
         assertTrue(got.contentEquals(bytes))
         assertEquals("text/plain", type)
         assertEquals(bytes.size.toLong(), length)
+    }
+
+    @Test fun `a file comes over the same client without the key and piece by piece`() = runTest {
+        val bytes = ByteArray(200_000) { (it % 251).toByte() }
+        var asked: String? = null
+        val engine = MockEngine { req ->
+            asked = req.url.toString() + (req.headers["authorization"] ?: "")
+            respond(bytes, HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, bytes.size.toString()))
+        }
+        var size: Long? = null
+        var got = ByteArray(0)
+        val end = DropitClient(HttpClient(engine), Store(), listOf("https://a.example")).download("https://a.example/v1/files/7?s=x", { size = it }) { b, n -> got += b.copyOf(n) }
+        assertEquals(200, end.status)
+        assertEquals("https://a.example/v1/files/7?s=x", asked)
+        assertEquals(bytes.size.toLong(), size)
+        assertTrue(got.contentEquals(bytes))
+    }
+
+    @Test fun `sends that got no answer are counted and told once with the next request that carries the key`() = runTest {
+        val urls = mutableListOf<String>()
+        var down = true
+        val store = Store()
+        val client = DropitClient(HttpClient(MockEngine { r -> urls += r.url.toString(); if (down) dropped(); respond("{}", HttpStatusCode.OK, json) }), store, listOf("https://a.example"), sleep = {})
+        assertFailsWith<OfflineError> { client.send(RequestSpec("POST", "/v1/ingest")) }
+        assertEquals("network.text.1", store.missed)                      // once, however often it was tried
+        assertFailsWith<OfflineError> { client.send(RequestSpec("POST", "/v1/ingest/file", listOf("kind" to "image"))) }
+        assertEquals("network.text.1,network.file.1", store.missed)
+        assertFailsWith<OfflineError> { client.send(Requests.devices()) }   // a read is not a send
+        assertEquals("network.text.1,network.file.1", store.missed)
+        down = false
+        urls.clear()
+        client.send(Requests.devices())
+        client.send(Requests.devices())
+        assertEquals(listOf("https://a.example/v1/devices?missed=network.text.1,network.file.1", "https://a.example/v1/devices"), urls)
+        assertEquals(null, store.missed)
+        assertEquals("timeout.file.2", missedAfter("timeout.file.1", "/v1/ingest/file", AttemptTimeout()))
+        assertEquals("network.text.100", missedAfter("network.text.100", "/v1/items/5/resend", null))
+    }
+
+    @Test fun `a file that stops short is a failure, not a file`() = runTest {
+        val engine = MockEngine { _ -> respond(ByteArray(1000), HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, "5000")) }
+        val end = runCatching { DropitClient(HttpClient(engine), Store(), listOf("https://a.example")).download("https://a.example/f", {}) { _, _ -> } }
+        assertTrue(end.exceptionOrNull() is kotlinx.io.IOException, end.toString())
+    }
+
+    @Test fun `a refused file hands over nothing and says when to ask again`() = runTest {
+        val engine = MockEngine { _ -> respond("""{"error":"RATE_LIMITED","retry_after":120}""", HttpStatusCode.TooManyRequests, json) }
+        val end = DropitClient(HttpClient(engine), Store(), listOf("https://a.example")).download("https://a.example/f", { error("opened") }) { _, _ -> error("bytes") }
+        assertEquals(429, end.status)
+        assertEquals(120L, end.retryAfter)
     }
 }

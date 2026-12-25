@@ -106,4 +106,13 @@ class UploadTest {
         assertNull(serverMs(null))
         assertNull(serverMs("total;dur=abc"))
     }
+
+    @Test
+    fun percentOfABatchIsByBytesAndNeverSaysDone() {
+        assertEquals(null, uploadPercent(emptyList(), 0))
+        assertEquals(0, uploadPercent(emptyList(), 1000))
+        assertEquals(42, uploadPercent(listOf(400L, 20L), 1000))
+        assertEquals(99, uploadPercent(listOf(1000L), 1000))
+        assertEquals(99, uploadPercent(listOf(3_000_000_000L), 3_000_000_000L))
+    }
 }

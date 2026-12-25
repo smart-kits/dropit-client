@@ -77,15 +77,26 @@ class UpdateTest {
     @Test fun `U-U8 how often the file is read`() {
         val hour = 3_600_000L
         assertTrue(dueForCheck(0, 1_000))
-        assertFalse(dueForCheck(1_000, 1_000 + hour))
+        assertFalse(dueForCheck(1_000, 1_000 + UPDATE_CHECK_MS - 1))
+        assertTrue(UPDATE_CHECK_MS <= hour)                                                // a release is seen the same day
         assertTrue(dueForCheck(1_000, 1_000 + UPDATE_CHECK_MS))
-        assertTrue(dueForCheck(1_000, 1_000 + hour, asked = true))                         // "Check now"
+        assertTrue(dueForCheck(1_000, 2_000, asked = true))                                // "Check now"
         assertTrue(dueForCheck(10_000_000, 5_000_000))                                     // the clock went backwards
     }
 
     @Test fun `U-U9 the hash compares without case`() {
         assertTrue(sameHash("ABCDEF", "abcdef"))
         assertFalse(sameHash("abcdef", "abcdee"))
+    }
+
+    @Test fun `U-U10 Later puts the same version off for a day`() {
+        val at = 1_000L
+        assertTrue(putOff(7, 7, at, at))
+        assertTrue(putOff(7, 7, at, at + UPDATE_LATER_MS - 1))
+        assertFalse(putOff(7, 7, at, at + UPDATE_LATER_MS))
+        assertFalse(putOff(8, 7, at, at + 1))                                              // a newer one is a new question
+        assertFalse(putOff(7, 0, 0, at))                                                   // never said Later
+        assertFalse(putOff(7, 7, at, at - 1))                                              // the clock went backwards
     }
 
     @Test

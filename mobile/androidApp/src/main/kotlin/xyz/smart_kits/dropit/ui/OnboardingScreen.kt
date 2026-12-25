@@ -165,7 +165,7 @@ fun OnboardingScreen(resumed: Int, page: Int = 0, onDone: () -> Unit) {
                             PanelRow(stringResource(R.string.rcv_bg_title), sub = stringResource(R.string.rcv_bg_sub), icon = Icons.Bolt) { Allowed(backgroundOk) }
                         }
                         Step.Tile -> if (tileOn) Panel(Modifier.widthIn(max = 340.dp)) {
-                            PanelRow(stringResource(R.string.ob_tile_added).removePrefix("✓ "), iconRes = R.drawable.ic_tile) { Allowed(true) }
+                            PanelRow(stringResource(R.string.ob_tile_added).removePrefix("✓ "), sub = stringResource(R.string.set_tile_where), iconRes = R.drawable.ic_tile) { Allowed(true) }
                         }
                         Step.Faster -> Faster(family)
                         else -> {}
@@ -197,7 +197,7 @@ fun OnboardingScreen(resumed: Int, page: Int = 0, onDone: () -> Unit) {
                         Cta(stringResource(R.string.ob_tile_add), {
                             ctx.requestTile { answer ->
                                 when (answer) {
-                                    TileAsk.ADDED -> { ctx.app.store.tileAdded = true; tileOn = true; next() }
+                                    TileAsk.ADDED -> { ctx.app.store.tileAdded = true; tileOn = true }       // stays, to say where the tile is
                                     TileAsk.DECLINED -> next()           // said no for now: on to the next screen (the tip on the home screen and settings still offer it)
                                     TileAsk.UNAVAILABLE -> tileManual = true
                                 }

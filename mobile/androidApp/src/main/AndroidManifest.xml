@@ -5,7 +5,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- Only for scanning a pairing code, asked for at the moment the scan button is tapped; nothing leaves the phone -->
+    <!-- For scanning a pairing code (nothing leaves the phone) and for the envelope's camera button (Android asks for it even though the
+         phone's own camera app takes the picture); asked for at the tap, never before -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- Sending keeps going after the share sheet closes: a short foreground job with a progress notification -->
@@ -19,7 +20,7 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- The floating button (an experiment, off until the person turns it on, only in the build from the website: the play build removes this) -->
+    <!-- The floating button (off until the person turns it on, only in the build from the website: the play build removes this) -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <!-- Whether Google Play services are on this phone: tells "no system push here" from "no network just now" (Android 11+ hides other apps unless named) -->
@@ -53,6 +54,7 @@
         <activity
             android:name=".entry.ShareActivity"
             android:exported="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode"
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:taskAffinity=""
@@ -81,10 +83,18 @@
             </intent-filter>
         </activity>
 
-        <!-- Send the clipboard. Needs a (1 px) window: only the focused app may read the clipboard. -->
+        <!-- A line to write in beside what was just shared, opened from its notification: a small window over the app it was shared from -->
+        <activity
+            android:name=".entry.NoteActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Dropit.Invisible" />
+
+        <!-- Send the clipboard. Needs a (1 px) window: only the focused app may read the clipboard. Not for other apps to start: it sends by itself. -->
         <activity
             android:name=".entry.ClipboardActivity"
-            android:exported="true"
+            android:exported="false"
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:taskAffinity=""
@@ -115,6 +125,9 @@
             <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="false" />
         </service>
 
+        <!-- Copies in what another app shared and hands it over to be sent, so the share screen can close at once -->
+        <service android:name=".entry.IntakeService" android:exported="false" android:foregroundServiceType="dataSync" />
+
         <receiver android:name=".work.SendActions" android:exported="false" />
         <receiver android:name=".receive.ReceiveActions" android:exported="false" />
 
@@ -142,7 +155,20 @@
         </receiver>
 
         <!-- The floating button's window (see Overlay) -->
-        <service android:name=".entry.OverlayBall" android:exported="false" />
+        <service android:name=".entry.OverlayBall" android:exported="false" android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="keeps the floating button the person switched on, which sends what they copied" />
+        </service>
+
+        <!-- Lends the phone's camera app the one file it is to write the picture into -->
+        <provider
+            android:name=".ui.ShotProvider"
+            android:authorities="${applicationId}.shots"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/shots_paths" />
+        </provider>
 
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"

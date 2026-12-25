@@ -99,12 +99,14 @@ class ReceiveService : Service() {
     }
 }
 
-/** After the phone starts, and after dropit is updated: the connection comes back by itself when that is how this phone receives */
+/** After the phone starts, and after dropit is updated: the connection comes back by itself when that is how this phone receives, and the floating button when it is on */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         // Starting a foreground service from here can be refused (the app may not start one at this moment): nothing to do about it then
         runCatching { context.app.receiving.resumeLive() }
             .onFailure { android.util.Log.w("dropit", "receiving not resumed: ${it.javaClass.simpleName}") }
+        // At the process's own start the system refuses it (nothing of ours is in sight); from here it does not
+        xyz.smart_kits.dropit.entry.Overlay.resume(context)
     }
 }

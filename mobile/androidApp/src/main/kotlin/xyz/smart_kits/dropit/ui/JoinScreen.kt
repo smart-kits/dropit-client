@@ -16,10 +16,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -140,7 +142,7 @@ private val Capitals = VisualTransformation { text ->
  * quiet line underneath, because an account made by mistake splits a person's things in two.
  */
 @Composable
-fun JoinScreen(code: String?, resumed: Int, joinNow: Boolean = false, onJoined: () -> Unit, onScan: () -> Unit) {
+fun JoinScreen(code: String?, resumed: Int, joinNow: Boolean = false, /** Something was being written when this phone was removed */ kept: Boolean = false, onJoined: () -> Unit, onScan: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val c = ink
@@ -189,6 +191,7 @@ fun JoinScreen(code: String?, resumed: Int, joinNow: Boolean = false, onJoined: 
         // Taken off from another device (or replaced): said once here, in the service's own words, until the next join
         val lost = remember(resumed) { ctx.app.store.lostKey }
         if (lost != null) ErrorLine(ctx.app.strings.render(xyz.smart_kits.dropit.shared.Message(lost)), Modifier.padding(bottom = 14.dp))
+        if (kept) Tip(stringResource(R.string.join_kept), Modifier.padding(bottom = 12.dp))
         // Read again each time the screen comes back: a share may have just been held for after joining
         val waiting = remember(resumed) { ctx.app.store.waiting.size }
         if (waiting > 0) {
@@ -197,12 +200,16 @@ fun JoinScreen(code: String?, resumed: Int, joinNow: Boolean = false, onJoined: 
         // Joining an account that exists, said first and kept short: where the code is, then the quick way (scan), then the other way (type)
         Txt(stringResource(R.string.join_existing), sans(17.sp, FontWeight.Bold, lineHeight = 22.sp), c.ink, Modifier.fillMaxWidth().padding(start = 2.dp, bottom = 4.dp).semantics { heading() })
         Txt(stringResource(R.string.join_help), sans(13.5.sp, lineHeight = 19.5.sp), c.dim, Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = 14.dp))
-        // Scanning is the quick way on a phone: it is the main button
-        Cta(stringResource(R.string.scan), onScan, Modifier.padding(bottom = 14.dp), icon = Icons.Scan)
+        // Scanning is the quick way on a phone: it is the main button, until a whole code is typed and joining with it is
+        Cta(stringResource(R.string.scan), onScan, Modifier.padding(bottom = 14.dp), icon = Icons.Scan, ghost = typed.length == 6)
         xyz.smart_kits.dropit.ui.kit.Panel {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
                 Txt(stringResource(R.string.join_or_type), sans(14.sp, FontWeight.SemiBold, lineHeight = 19.sp), c.dim, Modifier.padding(bottom = 10.dp))
                 var focused by remember { mutableStateOf(false) }
+                // The keyboard must not cover the button the code is for: the field alone being in view is not enough
+                val joinButton = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+                val keyboard = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)
+                LaunchedEffect(focused, keyboard) { if (focused && keyboard > 0) joinButton.bringIntoView() }
                 BasicTextField(
                     value = input,
                     // Kept exactly as the keyboard typed it: rewriting the text while the keyboard is still composing
@@ -231,7 +238,7 @@ fun JoinScreen(code: String?, resumed: Int, joinNow: Boolean = false, onJoined: 
                         }
                     },
                 )
-                Cta(stringResource(R.string.join), { run { ctx.app.account.join(typed) } }, Modifier.padding(top = 12.dp), enabled = typed.length == 6, loading = busy && errorAt == "join", ghost = typed.length == 6)
+                Cta(stringResource(R.string.join), { run { ctx.app.account.join(typed) } }, Modifier.bringIntoViewRequester(joinButton).padding(top = 12.dp), enabled = typed.length == 6, loading = busy && errorAt == "join")
                 if (busy && slow && !preparing && errorAt == "join") Txt(stringResource(R.string.slow_net), sans(12.5.sp), c.dim, Modifier.padding(top = 8.dp))
                 // Turned away because every place is taken: one whole sentence of what to do about it and (only when the service gave one)
                 // the way to pay, instead of the service's half sentence above it

@@ -7,7 +7,7 @@
     <string name="label_sending">投递中</string>
     <string name="label_returned">退回</string>
     <string name="pulling">拉取中…</string>
-    <string name="pull_none">已是最新</string>
+    <string name="pull_none">没有新内容</string>
     <string name="pull_n">收到 %1$d 条</string>
     <string name="pull_failed">没能连上服务，稍后再试</string>
     <string name="label_kind_text">文字</string>
@@ -33,6 +33,8 @@
     <string name="label_paid">付费</string>
     <string name="label_scope_full">完整</string>
     <string name="label_scope_send">只能投递</string>
+    <string name="label_ai_app">AI 应用</string>
+    <string name="label_connect_ai">连接 AI</string>
     <string name="label_save">省</string>
     <string name="label_try">先试</string>
     <string name="label_try_month">1个月</string>
@@ -41,6 +43,8 @@
 
     <string name="channel_send">投递结果</string>
     <string name="channel_send_desc">投递的进度和结果</string>
+    <string name="channel_ask">投递前提示</string>
+    <string name="channel_ask_desc">分享后停留片刻，可附加说明</string>
     <string name="channel_receive">收到的内容</string>
     <string name="channel_receive_desc">你的其他设备投到这台手机的内容</string>
     <string name="set_receive">实时送达</string>
@@ -51,27 +55,32 @@
     <string name="set_receive_notify">未开：dropit 的通知被关了，打开通知后才能收到新内容的提醒</string>
 
     <string name="sending_n">正在投递 %1$d/%2$d…</string>
+    <string name="sending_pct">正在投递 %1$d%%…</string>
     <string name="sending">正在投递…</string>
     <string name="sent">已投递 %1$s</string>
     <string name="sent_at">✓ 已投递 %1$s · %2$s</string>
     <string name="sent_again">刚才已经投过 %1$s</string>
     <string name="sent_short">已投递</string>
     <string name="sent_again_short">已投过</string>
-    <string name="send_failed">没投出去</string>
+    <string name="send_failed">投递失败</string>
+    <string name="waits_title">等待网络</string>
+    <string name="waits_for_net">暂时连不上，恢复后自动投递</string>
+    <string name="action_try_now">立即重试</string>
+    <string name="cancel_send">取消投递</string>
     <string name="taken">收到，正在投递</string>
     <string name="card_not_sent_more">%1$s（另有 %2$d 项）</string>
     <string name="card_why_big">超过 %1$s 单个文件上限（这个有 %2$s）</string>
     <string name="over_count">第 10 个之后的 %1$d 个文件没有投</string>
     <string name="too_large">%1$s 有 %2$s，你的套餐单个上限是 %3$s</string>
-    <string name="clipboard_empty">剪贴板是空的 —— 或者 dropit 没有读剪贴板的权限（设置 → 应用 → dropit → 权限 → 剪贴板）</string>
+    <string name="clipboard_empty">剪贴板是空的，或没有允许 dropit 读取</string>
     <string name="nothing_to_send">没有可投的内容</string>
     <plurals name="unreadable">
         <item quantity="other">有 %1$d 个文件读不到，没有投</item>
     </plurals>
     <string name="action_retry">重试</string>
     <string name="action_cancel">取消</string>
+    <string name="action_rejoin">重新加入</string>
     <string name="action_upgrade">升级</string>
-    <string name="close">关闭</string>
     <string name="back">返回</string>
     <string name="join_again">这台手机已从账号移除，请重新加入</string>
     <string name="clip_a_file">复制的文件</string>
@@ -87,6 +96,7 @@
     <string name="create_agree">同意并创建新账号</string>
     <string name="create_preparing">正在准备账号…</string>
     <string name="create_note">新账号和你已经在用的 dropit 互不相通。创建时发送的内容和加入时一样。</string>
+    <string name="join_kept">未投递的内容已保留，加入后可继续投递。</string>
     <plurals name="join_waiting">
         <item quantity="other">加入后，刚才分享的 %1$d 样东西会接着投出去。</item>
     </plurals>
@@ -96,6 +106,9 @@
     <string name="scan_torch">手电筒</string>
 
     <string name="compose_hint">输入或粘贴：文字、链接、截图</string>
+    <string name="take_photo">拍照</string>
+    <string name="camera_refused">未获得相机权限。可在系统设置中允许，或添加已有的照片</string>
+    <string name="camera_none">这台手机上没有可用的相机应用，可以添加已有的照片</string>
     <string name="attach">选文件</string>
     <string name="remove">移除</string>
     <string name="remove_file">移除 %1$s</string>
@@ -106,6 +119,21 @@
     <string name="pull">拉取新内容</string>
     <string name="more">更多</string>
     <string name="empty_body_alone">这是账号里的第一台设备。手机、电脑、浏览器、Obsidian 都能装，再加一台，投出去的东西才有地方收。</string>
+    <string name="hold_title">即将投递</string>
+    <string name="note_add">附加说明</string>
+    <string name="note_beside">附加到：%1$s</string>
+    <string name="note_hint">补充说明</string>
+    <string name="note_send">投递</string>
+    <string name="note_too_long">说明过长，请控制在约 %1$d 字以内</string>
+    <string name="note_kept">附加说明：%1$s</string>
+    <string name="strip_away">收起</string>
+    <string name="note_late">内容已投递，说明未能附上</string>
+    <string name="what_link">链接 · %1$s</string>
+    <string name="set_hold">投递前停留</string>
+    <string name="set_hold_sub">分享后停留片刻，可附加说明</string>
+    <string name="set_hold_s">%1$d 秒</string>
+    <string name="intake_copying">正在准备投递…</string>
+    <string name="intake_failed">未能读取分享的内容，请重新分享</string>
     <string name="from_page">来自 %1$s</string>
     <string name="open">打开</string>
     <string name="copy">复制</string>
@@ -120,8 +148,11 @@
     <string name="tip_tile">复制之后，下拉控制中心点「发剪贴板」就能投。</string>
     <string name="tip_tile_manual">下拉控制中心 → 编辑 → 把「发剪贴板」拖进去。</string>
     <string name="tip_tile_add">添加</string>
-    <string name="tip_background">投递时会出一张小卡片：这台手机会暂停不在屏幕上的 App。</string>
+    <string name="tip_background">这台手机会暂停不在屏幕上的应用，所以分享后要等投递完成才能返回。允许后台运行后，分享即可立即返回。</string>
     <string name="tip_background_allow">允许后台</string>
+    <string name="tip_overlay">投递前停留时，部分应用会暂停正在播放的视频。允许 dropit 显示在其他应用上层后，停留和填写说明时视频都不会暂停。</string>
+    <string name="tip_overlay_allow">去允许</string>
+    <string name="ball_on">悬浮球已开启</string>
     <string name="tip_notify">通知没有打开：看不到投递结果。</string>
 
     <string name="up_per_day">继续投递 · 每天 %1$d 条</string>
@@ -133,6 +164,7 @@
     <string name="up_generic">看看付费版给什么</string>
     <string name="up_uploads">继续上传 · 每天上限更高</string>
     <string name="up_downloads">继续下载 · 每天 %1$d 次</string>
+    <string name="up_busy">升级后立即发送</string>
     <string name="up_kept">内容保留 %1$d 天</string>
 
     <string name="ob_notify_allow">允许通知</string>
@@ -177,6 +209,15 @@
     <string name="dev_active">%1$s在线</string>
     <string name="dev_up_to">已收到 #%1$d</string>
     <string name="dev_remove_note">移除后，那台设备再请求时会收到「已从账号移除」，名额立刻空出来。</string>
+    <string name="dev_rename">改名</string>
+    <string name="dev_rename_title">设备名称</string>
+    <string name="save">保存</string>
+    <string name="acct_delete">删除账号</string>
+    <string name="acct_delete_ask">删除这个账号？</string>
+    <string name="acct_delete_body">账号里的全部内容和文件、所有设备、配对码会立刻删除，不能恢复。已经保存到你设备上的文件不受影响。</string>
+    <string name="acct_delete_body_paid">账号里的全部内容和文件、所有设备、配对码会立刻删除，不能恢复。已经保存到你设备上的文件不受影响。购买记录会保留，以后可以用收据上的邮箱和订单号找回付费版。</string>
+    <string name="acct_delete_yes">删除</string>
+    <string name="acct_deleting">正在删除账号…</string>
     <string name="dev_remove_ask">移除「%1$s」？</string>
     <string name="add_help">在新设备上输入这个码，或用它的相机扫二维码</string>
     <string name="add_install">新设备还没装 dropit？用它扫上面的二维码，或点开链接去安装，装好后输入这 6 位：</string>
@@ -185,9 +226,11 @@
     <string name="add_expired">这个码已过期</string>
     <string name="add_new_code">换一个码</string>
     <string name="add_full">%1$d 个名额都用上了。选一台让新设备替换：</string>
+    <string name="add_ai">连接 AI 应用不占设备名额，也不会替换任何设备。</string>
     <string name="add_change">换一台</string>
     <string name="add_replaces">替换 %1$s</string>
     <string name="add_joined">%1$s 已加入</string>
+    <string name="add_not_yours">不是你的设备？移除</string>
     <string name="qr_name">配对用的二维码</string>
 
     <string name="plan_space">空间</string>
@@ -226,6 +269,7 @@
     <string name="card_used">已用 %1$s / %2$s</string>
     <string name="buy_unknown">现在看不到价格。请检查网络后再试。</string>
     <string name="buy_closed">付费版现在不能购买。免费版照常使用。</string>
+    <string name="buy_source">客户端开源，可在 GitHub 查看代码</string>
     <string name="buy_note">在浏览器里付款，付完回到这里自动生效。</string>
     <string name="plan_paid_until">付费到 %1$s</string>
     <string name="plan_paid_life">终身付费</string>
@@ -244,6 +288,8 @@
     <string name="why_uploads_sub">付费版的每天上限高得多。</string>
     <string name="why_downloads">今天的下载次数用完了（免费版 %1$d 次）</string>
     <string name="why_downloads_sub">付费版每天 %1$d 次。</string>
+    <string name="why_busy">免费版的公共容量暂时用完了</string>
+    <string name="why_busy_sub">免费版账号共用一份容量，付费版单独计算，不受影响。</string>
     <string name="why_kept">这个文件已经过期了</string>
     <string name="why_kept_sub">免费版投出后保留 %1$s，付费版 %2$s。过期的找不回来了，但之后的会留得更久。</string>
     <string name="why_realtime_sub">遇到使用高峰，免费版的实时送达会暂停到 UTC 零点，之后自动恢复；打开 App 仍能看到新内容，付费版不受影响。</string>
@@ -316,7 +362,7 @@
         <item quantity="other">%1$d 个文件待下载</item>
     </plurals>
     <string name="files_get_all">全部下载</string>
-    <string name="st_offline">没存上：没有网络</string>
+    <string name="st_offline">没存上：连接中断</string>
     <string name="st_failed">没存上：手机存储或网络出了问题</string>
     <string name="st_expired">已过期，服务器不再保留</string>
     <string name="expired_short">已过期</string>
@@ -333,4 +379,6 @@
         <item quantity="other">其中 %1$d 个文件还没保存</item>
     </plurals>
     <string name="no_app_open">手机上没有能打开这个文件的应用</string>
+    <string name="mo_promo">%1$s，%2$s 截止</string>
+    <string name="mo_promo_see">查看付费版</string>
 </resources>

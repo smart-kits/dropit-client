@@ -2,14 +2,18 @@ package xyz.smart_kits.dropit.shared
 
 import io.ktor.client.HttpClient
 import io.ktor.client.network.sockets.ConnectTimeoutException
+import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.request.header
+import io.ktor.client.request.prepareGet
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
 import io.ktor.http.content.OutgoingContent
 import io.ktor.utils.io.ByteReadChannel
+import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -21,6 +25,30 @@ interface ClientStore {
     suspend fun token(): String?
     suspend fun endpoints(): List<String>?
     suspend fun setEndpoints(list: List<String>)
+
+    /** Sends that got no answer, not yet told to the service (see [missedAfter]); null when there are none */
+    suspend fun missed(): String? = null
+    suspend fun setMissed(list: String?) {}
+}
+
+private val SEND_PATH = Regex("^/v1/(ingest|items/\\d+/resend)")
+private val FILE_PATH = Regex("^/v1/ingest/(file|blob)")
+private const val MISSED_EACH = 100
+
+/**
+ * Sends that got no answer are counted on the phone (why, text or file, how many times; nothing else) and told with the next request that
+ * carries the key, which costs no request of its own. [kept] is what is counted so far, like `timeout.file.1,network.text.2`; the result adds
+ * the request to [path], when that was a send. Null: nothing to keep.
+ */
+fun missedAfter(kept: String?, path: String, why: Throwable?): String? {
+    val sum = linkedMapOf<String, Int>()
+    fun add(key: String, n: Int) { sum[key] = minOf((sum[key] ?: 0) + n, MISSED_EACH) }
+    kept.orEmpty().split(',').filter { it.contains('.') }.forEach { p -> add(p.substringBeforeLast('.'), p.substringAfterLast('.').toIntOrNull() ?: 0) }
+    if (SEND_PATH.containsMatchIn(path)) {
+        val late = why is AttemptTimeout || why is ConnectTimeoutException || why is SocketTimeoutException
+        add((if (late) "timeout" else "network") + "." + (if (FILE_PATH.containsMatchIn(path)) "file" else "text"), 1)
+    }
+    return sum.entries.joinToString(",") { "${it.key}.${it.value}" }.ifEmpty { null }
 }
 
 /** A file to send: opened again for every attempt, so a retry starts from the beginning */
@@ -40,6 +68,12 @@ private val MONOTONIC_ORIGIN = kotlin.time.TimeSource.Monotonic.markNow()
 
 /** The warm-up gives up after this long (it is never waited for) */
 const val WARM_TIMEOUT_MS = 15_000L
+
+/** How asking for a file ended: 200 with all its bytes handed over, or the refusal and what it said */
+class Fetched(val status: Int, val refusal: String?) {
+    /** How many seconds until it may be asked again, when the refusal said */
+    val retryAfter: Long? get() = refusal?.let { Regex("\"retry_after\"\\s*:\\s*(\\d+)").find(it)?.groupValues?.get(1)?.toLongOrNull() }
+}
 
 /** One try ran out of time: nothing came back */
 class AttemptTimeout : Exception("no answer in time")
@@ -95,15 +129,43 @@ class DropitClient(
         }
     }
 
+    /**
+     * A received file, from the address the service gave for it, over the connection everything else uses (opening another one is the slow
+     * part on a phone network). The address speaks for itself: no key goes with it. [onOpen] is given the size (null when not said) once
+     * the file is really coming, then [onBytes] each piece as it comes. One try: whoever asked decides about another.
+     */
+    suspend fun download(url: String, onOpen: suspend (Long?) -> Unit, onBytes: suspend (ByteArray, Int) -> Unit): Fetched =
+        http.prepareGet(url).execute { res ->
+            if (res.status.value != 200) return@execute Fetched(res.status.value, res.bodyAsText().take(4096))
+            val size = res.headers["content-length"]?.toLongOrNull()?.takeIf { it > 0 }
+            onOpen(size)
+            val channel = res.bodyAsChannel()
+            val buffer = ByteArray(64 * 1024)
+            var got = 0L
+            while (true) {
+                val n = channel.readAvailable(buffer)
+                if (n < 0) break
+                if (n > 0) { onBytes(buffer, n); got += n }
+            }
+            // A connection that broke off can end the reading like the end of the file does: half a file is not a file
+            channel.closedCause?.let { throw it }
+            if (size != null && got != size) throw kotlinx.io.IOException("got $got of $size bytes")
+            Fetched(200, null)
+        }
+
     suspend fun send(spec: RequestSpec, file: FileBody? = null): Answer {
         val endpoints = endpointList(store.endpoints(), defaults)
         val token = if (spec.auth) store.token() else null
+        val took = if (token != null) store.missed() else null
+        if (took != null) store.setMissed(null)
+        val target = spec.target + (took?.let { (if ('?' in spec.target) "&" else "?") + "missed=" + it } ?: "")
         var lastErr: Throwable? = null
         for (base in endpoints) {
-            val url = base.trimEnd('/') + spec.target
+            val url = base.trimEnd('/') + target
             val (status, text) = try {
                 attempt(spec, url, token, file)
             } catch (e: CancellationException) {
+                if (took != null) store.setMissed(took)
                 throw e
             } catch (e: Throwable) {
                 lastErr = e
@@ -112,6 +174,7 @@ class DropitClient(
             if (base != endpoints.first()) store.setEndpoints(listOf(base) + endpoints.filter { it != base })
             return parse(status, text)
         }
+        if (token != null) missedAfter(listOfNotNull(took, store.missed()).joinToString(","), spec.path, lastErr)?.let { store.setMissed(it) }
         throw OfflineError(lastErr)
     }
 
@@ -124,6 +187,7 @@ class DropitClient(
                 val answer = withDeadline(file == null, attemptMs * (tries + 1)) { val res = http.request(url) {
                     method = HttpMethod.parse(spec.method)
                     if (token != null) header("authorization", "Bearer $token")
+                    for ((k, v) in spec.headers) header(k, v)
                     when {
                         file != null -> setBody(object : OutgoingContent.ReadChannelContent() {
                             override val contentLength = file.length

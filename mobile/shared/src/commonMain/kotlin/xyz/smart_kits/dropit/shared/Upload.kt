@@ -69,6 +69,13 @@ suspend fun <T> sendConcurrently(
     return UploadResult(done.entries.sortedBy { it.key }.associate { it.key to it.value }, first?.let { errors[it] }, errors.keys.toSet())
 }
 
+/**
+ * How far a batch of files has got, in percent of all its bytes; null when there is nothing to measure. Never 100: bytes handed to the
+ * network are not a delivery, only the service's answer is.
+ */
+fun uploadPercent(sent: Collection<Long>, total: Long): Int? =
+    if (total <= 0) null else (sent.sum() * 100 / total).toInt().coerceIn(0, 99)
+
 /** Whether a warm-up is due: never done, or the last one was long enough ago ([nowMs] and [lastMs] on the same monotonic clock) */
 fun warmDue(lastMs: Long?, nowMs: Long, gapMs: Long = WARM_GAP_MS): Boolean = lastMs == null || nowMs - lastMs >= gapMs
 

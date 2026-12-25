@@ -48,6 +48,7 @@ import kotlinx.coroutines.delay
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
@@ -160,6 +161,15 @@ fun SettingsScreen(resumed: Int, go: (Screen) -> Unit, onBack: () -> Unit) {
                     BallRow(resumed)
                 }
                 PanelDivider()
+                var hold by remember { mutableStateOf(ctx.app.store.holdSeconds) }
+                // The choices go under the words: four of them beside would leave the title no room
+                PanelRow(stringResource(R.string.set_hold), icon = Icons.Note, sub = stringResource(R.string.set_hold_sub), extra = {
+                    Segmented(xyz.smart_kits.dropit.shared.HOLD_CHOICES.map { stringResource(R.string.set_hold_s, it) }, xyz.smart_kits.dropit.shared.HOLD_CHOICES.indexOf(hold), { k ->
+                        hold = xyz.smart_kits.dropit.shared.HOLD_CHOICES[k]
+                        ctx.app.store.holdSeconds = hold
+                    }, Modifier.padding(top = 8.dp))
+                })
+                PanelDivider()
                 PanelRow(stringResource(R.string.set_backtap), icon = Icons.Tap, sub = stringResource(R.string.set_backtap_sub), onClick = { go(Screen.Onboarding(page = 4)) }) { Go() }
                 PanelDivider()
                 var shrink by remember { mutableStateOf(ctx.app.store.shrinkImages) }
@@ -175,7 +185,9 @@ fun SettingsScreen(resumed: Int, go: (Screen) -> Unit, onBack: () -> Unit) {
             GroupHead(stringResource(R.string.label_devices))
             Panel {
                 // The name is what the system calls this phone; it is only shown
-                PanelRow(stringResource(R.string.set_device_name), icon = Icons.Phone) { Txt(ctx.app.account.deviceName(), sans(13.5.sp), c.dim, Modifier.padding(start = 8.dp), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+                // As the account has it: the phone's own name is only what it joined with, and it can be renamed since
+                val named = ctx.app.peers.state.collectAsState().value.peers?.firstOrNull { it.id == ctx.app.store.deviceId }?.name ?: ctx.app.account.deviceName()
+                PanelRow(stringResource(R.string.set_device_name), icon = Icons.Phone) { Txt(named, sans(13.5.sp), c.dim, Modifier.padding(start = 8.dp), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
                 // The system keeps the app's language from Android 13 on: one value, changed here or in system settings
                 if (Build.VERSION.SDK_INT >= 33) {
                     PanelDivider()
@@ -193,7 +205,7 @@ fun SettingsScreen(resumed: Int, go: (Screen) -> Unit, onBack: () -> Unit) {
                     stringResource(R.string.label_devices), icon = Icons.Devices, sub = stringResource(R.string.set_devices_manage),
                     onClick = { go(Screen.Devices) },
                 ) {
-                    me?.let { Txt(stringResource(R.string.set_devices_count, it.devicesUsed, it.devicesLimit), sans(13.5.sp).copy(fontFeatureSettings = "tnum"), c.dim) }
+                    me?.let { Txt(stringResource(R.string.set_devices_count, ctx.app.peers.count(ctx.app.peers.state.collectAsState().value, it.devicesUsed, ctx.app.store.meAt), it.devicesLimit), sans(13.5.sp).copy(fontFeatureSettings = "tnum"), c.dim) }
                     Go()
                 }
             }
@@ -357,7 +369,7 @@ private fun TileSettingRow(kind: TileKind, resumed: Int) {
         title, icon = Icons.Tiles,
         sub = stringResource(
             when {
-                row == TileRow.ADDED -> R.string.set_tile_added
+                row == TileRow.ADDED -> R.string.set_tile_where
                 lastAsk == TileAsk.DECLINED -> R.string.set_tile_declined
                 else -> R.string.set_tile_not_added
             },
@@ -503,6 +515,7 @@ fun RepullScreen(resumed: Int, go: (Screen) -> Unit, onBack: () -> Unit) {
                 PanelDivider()
                 val track = repullTrackDays(paidDays)
                 val movable = repullDaysMovable(daysLimit)
+                val stopped = repullKeptHintFor(daysLimit, paidDays)
                 val last = pluralStringResource(R.plurals.repull_last_days, plan.days, plan.days)
                 Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -515,11 +528,18 @@ fun RepullScreen(resumed: Int, go: (Screen) -> Unit, onBack: () -> Unit) {
                         Slider(
                             value = plan.days.toFloat(), onValueChange = { day = it.roundToInt() },
                             valueRange = 1f..track.toFloat(), enabled = movable, colors = sliderColors(movable),
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { contentDescription = last; stateDescription = last },
+                            // Under the clear layer a screen reader finds only the layer, which says the same
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).then(
+                                if (stopped) Modifier.clearAndSetSemantics {} else Modifier.semantics { contentDescription = last; stateDescription = last },
+                            ),
                         )
-                        if (repullKeptHintFor(daysLimit, paidDays)) Box(
-                            Modifier.matchParentSize().clickable(role = Role.Button, onClickLabel = stringResource(R.string.repull_see_plans)) { hint = true },
-                        )
+                        if (stopped) {
+                            val name = stringResource(R.string.repull_days_label) + ", " + last
+                            Box(
+                                Modifier.matchParentSize().clickable(role = Role.Button, onClickLabel = stringResource(R.string.repull_why_stopped)) { hint = true }
+                                    .semantics { contentDescription = name },
+                            )
+                        }
                     }
                 }
             }
@@ -568,7 +588,7 @@ internal fun Confirm(title: String, text: String?, confirm: String, onConfirm: (
         confirmButton = {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Btn(stringResource(R.string.action_cancel), onDismiss, Modifier.weight(1f))
-                Btn(confirm, onConfirm, Modifier.weight(1f), solid = true)
+                Btn(confirm, onConfirm, Modifier.weight(1f), solid = true, tint = c.red)
             }
         },
     )

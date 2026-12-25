@@ -26,8 +26,12 @@ data class Meta(
     val description: String? = null,
     val from: From? = null,
     val group: Group? = null,
+    /** [ASK_NONE]: shared from another app, so its words are not the sender's own */
+    val ask: String? = null,
+    /** What the sender wrote beside it, in the same send: a remark, or what to do with it */
+    val note: String? = null,
 ) {
-    val isEmpty get() = title == null && description == null && from == null && group == null
+    val isEmpty get() = title == null && description == null && from == null && group == null && ask == null && note == null
 
     /** Size of this metadata as JSON, in UTF-8 bytes — what the service counts */
     fun jsonBytes(): Int {
@@ -41,6 +45,8 @@ data class Meta(
                 }
                 add(7 + 2 + inner.sum() + inner.size - 1)                   // "from":{…}
             }
+            ask?.let { add(6 + jsonStringBytes(it)) }                       // "ask":
+            note?.let { add(7 + jsonStringBytes(it)) }                      // "note":
             group?.let { g ->
                 add(8 + 2 + 5 + jsonStringBytes(g.id) + 1 + 4 + g.i.toString().length + 1 + 4 + g.n.toString().length)
             }
@@ -127,7 +133,7 @@ fun fitMeta(input: Meta?, limit: Int = META_BUDGET): Meta? {
     if (!fits() && meta.title != null) shrink({ it.title }, { m, v -> m.copy(title = v) })
     if (!fits() && meta.from?.title != null) shrink({ it.from?.title }, { m, v -> m.copy(from = m.from?.copy(title = v)) })
     if (!fits()) meta = meta.copy(from = null)
-    if (!fits()) meta = Meta(group = meta.group)
+    if (!fits()) meta = Meta(group = meta.group, ask = meta.ask, note = meta.note)
     return if (meta.isEmpty) null else meta
 }
 
@@ -173,6 +179,12 @@ fun fileSize(n: Long): String = when {
     else -> "${fixed1(n / 1048576.0)} MB"
 }
 
-/** The service addresses to try, in order: the ones that worked before, then the built-in ones */
+private val LOOPBACK = Regex("http://(localhost|127\\.0\\.0\\.1|\\[::1])(:\\d+)?/?")
+
+/**
+ * The service addresses to try, in order: the ones that worked before, then the built-in ones. A stored address counts only while it is
+ * still built in (or is this machine, for development): one the product has left may one day belong to someone else, and every request
+ * carries this phone's key.
+ */
 fun endpointList(stored: List<String>?, defaults: List<String>): List<String> =
-    (stored.orEmpty() + defaults).distinct()
+    (stored.orEmpty().filter { it in defaults || LOOPBACK.matches(it) } + defaults).distinct()
