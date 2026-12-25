@@ -56,6 +56,47 @@ await running([text(1), file(2)], good, async (asked, said) => {
   ok('nothing new: one pull, nothing said', pulls(asked).length === 3 && said.length === 3, said.join('|'));
 });
 
+// What was written beside a file is kept: in a small file next to it
+await running([{ ...file(2), meta: { filename: 'p2.png', note: 'for the *report*' } }], good, async (asked, said) => {
+  const dir = dirOf();
+  await C.pullInto(dir, stateOf());
+  const beside = path.join(dir, '2026-12-16-2.md');
+  ok('a note beside a file: written next to it, and said', fs.existsSync(beside) && /dropit_seq: 2\n[\s\S]*\n\*\*for the \\\*report\\\*\*\*\n$/.test(fs.readFileSync(beside, 'utf8')) && said.some((x) => x.includes('for the *report*')),
+    fs.existsSync(beside) ? fs.readFileSync(beside, 'utf8') : said.join('|'));
+});
+
+// Today's downloads used up: which limit, and when it is back
+await running([file(3)], () => new Response(JSON.stringify({ error: 'RATE_LIMITED', window: 'day', field: 'downloads', retry_after: 3600 }), { status: 429 }), async (asked, said) => {
+  const dir = dirOf();
+  await C.pullInto(dir, stateOf());
+  const line = said.find((x) => x.includes('#3')) ?? '';
+  ok('downloads used up: the reason and the time, not a number', /Today's downloads are used up — back at \d\d:\d\d/.test(line) && !/429/.test(line), said.join('|'));
+  ok('…and in the file in its place, with how to fetch it', /used up/.test(fs.readFileSync(path.join(dir, '2026-12-16-3.md'), 'utf8')) && /--from 3/.test(fs.readFileSync(path.join(dir, '2026-12-16-3.md'), 'utf8')));
+});
+
+// `dropit pair` in another terminal while watch is connected: the next heartbeat moves over by itself
+await running([text(5)], good, async (asked, said) => {
+  const dir = dirOf(), state = { ...stateOf(), token: 'dk_old', socket: { readyState: 1, close() {}, send() {} }, lastBeat: Date.now(), openedAt: Date.now() };
+  const sync = () => C.pullInto(dir, state);
+  C.heartbeat(state, async () => { await sync(); state.off = 'test'; });
+  await new Promise((r) => setTimeout(r, 50));
+  ok('joined another account meanwhile: said, and received from it without waiting for the old one', state.token === 'dk_test' && fs.readdirSync(dir).some((f) => f.includes('-5')) && state.socket === null, `${state.token} ${fs.readdirSync(dir)} ${said.join('|')}`);
+});
+
+await running([text(1), { ...text(2, 'mine'), device_id: 'd_me' }, { ...file(3), device_id: 'd_me' }, { ...text(4), device_id: 'd_other' }, { ...text(5, 'mine'), device_id: 'd_me' }], good, async (asked, said) => {
+  const dir = dirOf(), state = stateOf();
+  await C.pullInto(dir, state);
+  ok('what this machine sent is not written back, not downloaded, and passed over', fs.readdirSync(dir).sort().join() === '2026-12-16-1.md,2026-12-16-4.md' && !asked.some((p) => p === '/3') && state.cursor === 5 && !said.some((l) => /downloading/.test(l)), JSON.stringify([fs.readdirSync(dir), asked, state.cursor]));
+});
+
+{
+  const { createHash } = await import('node:crypto');
+  const put = (name, bytes) => { const p = path.join(HOME, name); fs.writeFileSync(p, bytes); return p; };
+  ok('the sum of a file: one piece, several pieces, exactly two pieces', await C.contentSum(put('h', 'hello')) === 'lZXJ35AHUUjrBoYDZd8zWA' && await C.contentSum(put('n', Buffer.alloc(9 << 20, 7))) === 'MZiDk_hMibeifl7105qqkw'
+    && await C.contentSum(put('e', Buffer.alloc(8 << 20, 7))) === (() => { const one = createHash('sha256').update(Buffer.alloc(4 << 20, 7)).digest(); return createHash('sha256').update(Buffer.concat([one, one])).digest().subarray(0, 16).toString('base64url'); })());
+  ok('…a file that is not there: none', await C.contentSum(path.join(HOME, 'no-such-file')) === null);
+}
+
 await running([text(1)], good, async (asked, said) => {
   const inner = globalThis.fetch;
   globalThis.fetch = async (url) => { if (/why=ack/.test(String(url))) { asked.push('ack'); throw new Error('offline'); } return inner(url); };
@@ -123,5 +164,28 @@ ok('a long name keeps its extension', C.cut('a'.repeat(60) + '.png', 20).endsWit
 ok('the help sends problems to the feedback page, with the version', ['en', 'zh'].every((l) => C.T[l].usage.includes(`https://dropit.smart-kits.xyz/feedback?client=cli&v=${C.VERSION}`)));
 
 fs.rmSync(HOME, { recursive: true, force: true });
+// Sends that got no answer: counted in the settings file, told once with the next request that carries the key
+{
+  const real = globalThis.fetch, urls = [], saved = () => JSON.parse(fs.readFileSync(C.CONFIG, 'utf8'));
+  fs.mkdirSync(path.dirname(C.CONFIG), { recursive: true });
+  fs.writeFileSync(C.CONFIG, JSON.stringify({ token: 'dk_test', device_id: 'd_me', endpoints: ['http://127.0.0.1:1'], cursor: 7 }));
+  let down = new TypeError('fetch failed');
+  globalThis.fetch = async (url) => { urls.push(String(url)); if (down) throw down; return new Response('{}'); };
+  try {
+    const cfg = saved();
+    await C.api(cfg, 'POST', '/v1/ingest', { raw: 'x' }).catch(() => {});
+    down = Object.assign(new Error('late'), { name: 'TimeoutError' });
+    await C.api(cfg, 'POST', '/v1/ingest/file?name=a').catch(() => {});
+    await C.api(cfg, 'GET', '/v1/me').catch(() => {});
+    ok('no answer: sends counted by reason, reads not, the rest of the file as it was', saved().missed === 'network.text.1,timeout.file.1' && saved().cursor === 7 && saved().token === 'dk_test', JSON.stringify(saved()));
+    down = null; urls.length = 0;
+    await C.api(cfg, 'GET', '/v1/me'); await C.api(cfg, 'GET', '/v1/me');
+    ok('told once, in the address of the next request; no request of its own', urls.length === 2 && urls[0].endsWith('/v1/me?missed=network.text.1,timeout.file.1') && urls[1].endsWith('/v1/me') && !('missed' in saved()), JSON.stringify(urls));
+    fs.writeFileSync(C.CONFIG, JSON.stringify({ ...saved(), token: 'dk_other', missed: 'network.text.3' }));
+    urls.length = 0; await C.api(cfg, 'GET', '/v1/me');
+    ok('the file belongs to another sign-in by now: left alone', urls[0].endsWith('/v1/me') && saved().missed === 'network.text.3');
+  } finally { globalThis.fetch = real; }
+}
+
 out(`\n${fail === 0 ? '✅' : '🛑'}  ${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);

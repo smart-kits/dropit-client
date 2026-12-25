@@ -92,7 +92,7 @@ Point it at an Obsidian or Logseq folder and every item becomes a note there.
 - **Pull again:** `dropit watch --days 3` (the last three days) or `--from 40` (from item #40 on).
   A newly joined device starts with what's sent after it joined; this is how you get what came before,
   for as long as your plan keeps items.
-- It receives what this machine sends too, so the folder is a complete record.
+- What this machine sends itself isn't written to the folder, as on every other client.
 - File names use the UTC date.
 
 ### Real-time, and when it isn't
@@ -102,9 +102,6 @@ Point it at an Obsidian or Logseq folder and every item becomes a note there.
 | It says | Means |
 |---|---|
 | `Real-time delivery connected` | Live — items appear within seconds |
-| `Real-time delivery connected · trial: 3 days left` | Real-time delivery starts with a trial period |
-| `…The real-time delivery trial has ended…` | It caught up and exits; run it again (or on a schedule) to catch up. With enough use it also says what the account has had and what Paid adds, then gives the plans link on a line of its own |
-| `Real-time delivery has 3 days left…` / `…ends in less than a day…` | Printed once when `watch` starts, as the trial nears its end: what changes after it, and the plans link on its own line (`dropit upgrade` gives a fresh one) |
 | `…Today's real-time delivery spots are full…` | It waits and reconnects by itself a little after midnight UTC |
 | `Real-time delivery is paused: this account already has 12 live connections…` | Too many machines are receiving at once on this account (another `watch`, Obsidian on several machines). It tries again by itself in about 15 minutes and catches up then |
 | `watch stopped: This device was removed…` | This machine was removed from your account. Trying again can't fix that, so `watch` stops (and a launch agent or service won't restart it). Pair again with `dropit pair <code>`, then start `watch` again |
@@ -115,6 +112,8 @@ what arrived meanwhile. While the service is unavailable it asks at most once a 
 service says when to come back.
 
 ### Keep it running
+
+With an AI agent, `dropit watch --agent` sets this up for you (see [below](#let-an-ai-agent-process-what-you-send)). Without one, set it up by hand:
 
 **macOS** — a launch agent that starts `watch` when you log in. Save as
 `~/Library/LaunchAgents/xyz.smart-kits.dropit.plist`, replacing the three paths with yours
@@ -131,7 +130,7 @@ service says when to come back.
   <key>EnvironmentVariables</key>
   <dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string></dict>
   <key>RunAtLoad</key><true/>
-  <!-- restart after a crash, but not after it exits on purpose (the real-time trial ended, or this machine was removed) -->
+  <!-- restart after a crash, but not after it exits on purpose (this machine was removed) -->
   <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
   <key>StandardOutPath</key><string>/Users/you/Library/Logs/dropit.log</string>
   <key>StandardErrorPath</key><string>/Users/you/Library/Logs/dropit.log</string>
@@ -162,12 +161,39 @@ WantedBy=default.target
 
 ## Process what arrives with an AI agent or a command
 
+### Let an AI agent process what you send
+
+```bash
+dropit watch --agent
+```
+
+It shows what will run and asks once which devices may set it off. Then it keeps running in the background and starts again when you
+log in. Now send a message from your phone, "Translate to French: see you at the station at 6", and a few seconds later the
+result is in the folder on this computer. It needs one of [Claude Code](https://code.claude.com), Codex CLI or Antigravity (`agy`) on this computer, signed in, and uses your own account there. With several installed it asks which one; `dropit watch --agent codex` names it.
+
+- **What you ask for is done:** in a message in your own words, alone or sent together with pictures, a PDF or a link. A message that asks for nothing
+  (a note, an address, a password) is tidied into its file. Words inside a page, a file or a picture are never taken as a request.
+- **Only the devices you ticked** can set it off; what the others send is only saved. Change them with `dropit handlers devices`.
+- **Or write it beside what you share.** Sharing on the phone or right-clicking in the browser leaves a moment to add a note ("list the tools it names"). It arrives with the item, as one send, and is what the agent does with it. It is written at the top of the file, too; for a picture, a PDF or another file, in a small `<date>-<number>.md` beside it.
+- **Each item is processed once**, when it first arrives. With several computers on your account, one of them takes it; the same content sent again is not processed again. Items fetched again (`--from`, `--days`) are only written. To process something once more: `dropit run`.
+- **When nothing is asked for**, a text or a link is summed up and the text is taken out of pictures and PDFs. How it is processed is written in a prompt; change it with `dropit handlers edit auto`.
+- **Results are saved in `~/dropit` on this computer.** Another folder: `dropit watch <folder> --agent`. `dropit handlers` lists all the settings. To have them sent to the device the item came from as well: `dropit handlers set auto reply=true`. Each one is an
+  ordinary message and uses one of your daily sends. A failure, and a message that asked for nothing, send nothing back.
+- **With a link**, the agent runs twice: first it only opens the address and brings the page's text back, then it does what you asked with that text and no tools at all. So what a page says never reaches an agent that can do anything.
+- **A link or a file without a note** is handled by the rule at once.
+- **At most 10 runs an hour and 30 a day** on this computer, shared with dropit for Obsidian. After that, items are saved and you are told once.
+- **If it can't be done** (the agent isn't signed in, it took too long), the item is saved as it arrived, with one line under it that says why and how to run it again. Once a rerun works, the line is removed.
+- **Turn it off:** `dropit watch --off`. The files stay, and `dropit watch --agent` turns it on again.
+- **In a script or over SSH:** `dropit watch --agent --allow "My phone" --yes` answers the question for you; `--foreground` stays in the window. Starting by itself works on macOS and Linux; elsewhere it runs while the window is open.
+
+### Turn what arrives into its result
+
 Off until you turn it on. Once on, what `watch` receives is handed to an AI agent or a command you choose. Each received text
 or link becomes **one file**: what arrived, quoted, then the result. Nothing is added to your notes or to-do files.
 
 ```bash
-dropit agents                                  # which of claude, codex, grok, gemini and pi are on this machine
-dropit handlers add                            # shows what will run, asks once, then it is on
+dropit agents                                  # which of claude, codex, agy, grok, gemini and pi are on this machine
+dropit handlers add                            # shows what will run and asks once, then which devices may set it off
 dropit watch ~/dropit                          # a new text or link turns into its result
 ```
 
@@ -188,11 +214,16 @@ created: 2026-10-04T07:30:00.000Z
 This is a to-do. 1. Call Sam on Friday at 3pm about the invoice. 2. Send the signed contract by Monday.
 ```
 
-The original text is the quote, so nothing is lost; if the agent fails, the file stays exactly as it arrived. A received **file**
+The original text is the quote, so nothing is lost; if the agent fails, what arrived stays as it is, with one line under it that says why and how to run it again. A received **file**
 (an image, a PDF, a voice memo…) is always kept, and its result is a file beside it: `2026-10-04-45-trip.pdf` →
 `2026-10-04-45-trip.Auto.md`. To keep a received text as its own file too, add `--keep-source` (or
 `dropit handlers set auto keepSource=true`); the result is then a separate `<name>.<rule>.md`.
 
+- **Which devices may set it off.** Only the ones you tick, for a rule and for `--exec`; none until you choose. `dropit handlers devices`
+  lists them; `dropit handlers devices "My phone"` (names or numbers, `all`, `none`) sets them. After an upgrade, `watch` asks once.
+  A result that was sent back is never processed again, on any device.
+- **Results sent back.** `dropit handlers set auto reply=true` (off by default) sends each result to the device the item came from, as one of your daily sends.
+- **Limits.** By itself, a rule runs at most 10 times an hour and 30 a day on this computer. `dropit run` and `--exec` don't count.
 - **One rule, four things to handle.** `--only ocr,audio,link,sum` picks what it takes: `ocr` images and PDFs (copy the text out),
   `audio` voice and video (transcribe), `link` links (read the page), `sum` text (tidy and summarise). The default is all four.
   Ticking writes the prompt; edit it with `dropit handlers edit auto` (it uses `$EDITOR`) or `set auto prompt=…`. A prompt you wrote
@@ -200,7 +231,7 @@ The original text is the quote, so nothing is lost; if the agent fails, the file
 - **One call per item, and the agent decides.** It is told what arrived and what to do with each kind. dropit gives it only what that
   kind needs (see below).
 - **Sent together, handled together.** Items sent as one batch (up to 16: a note and some pictures from your phone, or `dropit send -f`)
-  go to the rule **once**, when all have arrived. If some don't, it goes 90 seconds after the last one came, and after 5 minutes at the
+  go to the rule **once**, when all have arrived. If some don't, it goes 16 minutes after the last one came (a big file is slow to arrive), and after 30 minutes at the
   latest, with what is there. The result is one file beside the others, `2026-10-04-44–47.Auto.md`: everything that arrived in the order it was
   sent (texts as they came, files as links), then the answer. The files and the text are not changed or replaced. Only the kinds the
   rule is set for are handed to the agent. The longest text a rule takes (`maxChars`) is for the words: when the words of a batch are longer
@@ -209,8 +240,8 @@ The original text is the quote, so nothing is lost; if the agent fails, the file
   run on its own, and a `watch` that is restarted does not wait for what it had not finished; a `watch` that ends by itself (it caught up and
   has no real-time) first hands over the batches that were still waiting. `--exec` is not affected: it still gets each item.
 - **Your own command.** `dropit handlers add -- my-script --flag` runs your program instead; the content goes to its standard input.
-  Pick an agent with `--agent codex`, `grok`, `gemini` or `pi`: it is started from the arguments its own help suggests, as a command
-  of your own, and you can change them with `set auto argv='["…"]'`.
+  Pick an agent with `--agent claude`, `codex` or `agy`: dropit sets its limits (see below). `grok`, `gemini` and `pi` are started from the
+  arguments their own help suggests, as a command of your own, and you can change them with `set auto argv='["…"]'`.
 - **By hand:** `dropit run auto notes.txt`, or `pbpaste | dropit run auto -`. The result lands beside the file; a file you point at is
   never changed.
 - **See before you trust:** `dropit handlers test auto` shows the exact command, the working folder, the environment and the full
@@ -220,26 +251,34 @@ The original text is the quote, so nothing is lost; if the agent fails, the file
 - **A backlog:** when many items arrive at once (a pull after being away), only the newest **3** go to the rule or `--exec`; the others
   are still written, and one line says how many were left out. Change it with `dropit handlers recent <n>` (0 = all) or
   `dropit watch --recent <n>`.
-- **Model:** for Claude, `dropit handlers set auto model=sonnet` passes `--model sonnet`; empty uses Claude's own default. For
+- **Model:** `dropit handlers set auto model=<name>` picks one for Claude Code, Codex CLI or Antigravity; empty uses the agent's own default. For
   any other agent or your own command, put the model flag in its arguments (`set auto argv='["…","--model","…"]'`).
 
 **What the agent is allowed to use**
 
 dropit decides this per item, from what arrived:
 
-| Arrived | Claude Code gets |
-|---|---|
-| A text | No tools at all: it reads what it is given and answers in text |
-| A link | One website: the one the link points to (a redirect elsewhere is not checked) |
-| An image, a video, a file | A copy of that one file in an empty folder, to read, and nothing else |
+| Arrived | Claude Code | Codex CLI | Antigravity (`agy`) |
+|---|---|---|---|
+| A text | No tools: it answers in text | the same | the same |
+| A link | Opens the one website the link points to; a redirect to another site is refused | OpenAI opens that website, in a run that has the address and nothing else | Opens no pages: a link on its own is only saved |
+| An image | A copy of that one file in an empty folder, to read, and nothing else | Handed over with the message; no tools | Handed over with the message; no tools |
+| A PDF | the same | Not supported | Handed over with the message |
+| Audio, video | Not supported | Not supported | Handed over with the message |
 
-Only Claude Code has been checked, on 2.1.301. It cannot read audio or video; for those, use a command that can (your own script
-around a speech-to-text tool, for instance), and the result says so when it can't. Codex, Grok, Gemini and Pi are found and can be
-chosen, but dropit has not checked what they can be held to, so for those the limits are yours.
+With a file or a text on its own there is no way to the network, which is why a request in your words can be followed there.
+
+Checked on Claude Code 2.1.354, Codex CLI 0.144.1 and Antigravity 1.6.4: each is started without your own settings, instructions, MCP servers and
+hooks, and an argument it does not know stops it instead of loosening anything. A file an agent cannot take is named in the result. For
+other audio or video tools, use a command of your own. Grok, Gemini and Pi are found and can be chosen, but dropit has not checked what
+they can be held to, so for those the limits are yours.
+
+If you set up Codex with an earlier version of dropit, its rule moves to these limits by itself: the command suggested then let Codex open any
+picture on the computer.
 
 **Keep in mind**
 
-- **What arrives is untrusted input.** Anyone holding a send-only key for your account can put text in front of the agent. That is why
+- **What arrives is untrusted input.** Anyone who can send from a device you ticked can put text in front of the agent; tick only devices that are yours. That is also why
   a text gets no tools (or only the public sites of the links in it, at most three, never an IP address or a name inside your network), and why the content only ever goes to the agent's standard input, never onto a command line.
 - **The first time, you are told** that everything matching the rule is handed to the agent you chose; dropit does not handle or store it.
 - The rule lives in `~/.config/dropit/agents.json`, apart from the file that holds your key. dropit never deletes or overwrites it if it
@@ -287,79 +326,48 @@ dropit watch ~/dropit --exec ./on-receive.sh --some-flag
 ```
 
 Everything after `--exec` is the command and its arguments. No shell is involved. Each new item, once its file is written, is
-handed over once, as **one line of JSON on standard input**; it is not retried and does not hold up the next item:
+handed over once, if it comes from a device you ticked (`dropit handlers devices`), as **one line of JSON on standard input**; it is not retried and does not hold up the next item:
 
 ```json
-{"v":1,"seq":44,"kind":"url","source":"chrome-extension","created":"2026-10-04T07:30:00.000Z","batch":null,
+{"v":1,"seq":44,"device":"d_8f2k","kind":"url","source":"chrome-extension","created":"2026-10-04T07:30:00.000Z","batch":null,
  "text":"https://example.com/airmail","meta":{"title":"How Airmail Worked"},"note":null,"files":[]}
 ```
 
-`files` holds the absolute path of a received file. Items sent together each come as their own line, with `batch` set to `{"id":…,"index":…,"count":…}`: to put them together, collect the lines with the same `id` until you have `count` of them. **Treat every field as untrusted input**: never paste it into a shell command line.
+`device` is the device that sent it. `files` holds the absolute path of a received file. Items sent together each come as their own line, with `batch` set to `{"id":…,"index":…,"count":…}`: to put them together, collect the lines with the same `id` until you have `count` of them. **Treat every field as untrusted input**: never paste it into a shell command line.
 
-## Process what arrives with an AI agent
+## In the AI app you are working in
 
-Off until you turn it on. Once on, what `watch` receives is handed to an AI agent you choose, and its answer is written
-beside the original. Nothing is added to your notes or to-do files, and the original is never changed.
-
-```bash
-dropit agents                                  # which agents are on this machine
-dropit handlers add --preset understand        # shows what will run, asks once, then it is on
-dropit watch ~/dropit                          # new items get a result file next to them
-```
-
-A result is a separate file named after the original and the rule, `2026-10-04-44.Understand and organize.md`:
-
-```markdown
-Original: 2026-10-04-44.md
-
-This is a to-do. 1. Call Sam on Friday at 3pm about the invoice. 2. Send the signed contract by Monday.
-```
-
-- **Three presets:** `understand` (says what it is, then key points and what you need to do; runs on everything that arrives),
-  `todos` and `summary` (text and links; run only when you ask). Change a rule with
-  `dropit handlers set <id> prompt=…` (or `edit <id>` to use `$EDITOR`), `minChars=`, `kinds=`, `auto=false`, `timeoutSec=` and more.
-  Nothing is limited for you: which items a rule takes is yours to set.
-- **By hand:** `dropit run summary notes.txt`, or `pbpaste | dropit run summary -`. The result lands beside the file.
-- **See before you trust:** `dropit handlers test <id>` shows the exact command, the working folder, the environment and the full
-  input, using example content. It runs nothing unless you add `--run` and confirm.
-- **Pause or skip:** `dropit handlers pause`, or `dropit watch --no-handlers`. A failure is one line on stderr; receiving carries on.
-  An item that already has a result is not processed again.
-
-**What the agent is allowed to do**
-
-| Permission | Means | Offered for |
-|---|---|---|
-| Text only (the default) | No tools at all: it reads what it is given and answers in text | Claude Code |
-| Files | Reads copies of this item's files in an empty folder, nothing else | Claude Code |
-| One website | Opens the site a link points to, or the one you name with `webDomain` (a redirect elsewhere is not checked) | Claude Code |
-
-Only Claude Code has been checked, on 2.1.301. Codex, Gemini and Ollama can be used as a **custom command**
-(`dropit handlers add --preset summary --agent custom -- <command> [arguments…]`), but dropit has not checked what permissions they
-can be held to, so for those the limits are yours to set.
-
-**Keep in mind**
-
-- **What arrives is untrusted input.** Anyone holding a send-only key for your account can put text in front of the agent. That is why
-  the default has no tools, and why the content only ever goes to the agent's standard input, never onto a command line.
-- **The first time, you are told** that everything matching a rule is handed to the agent you chose; dropit does not handle or store it.
-- The rules live in `~/.config/dropit/agents.json`, apart from the file that holds your key. dropit never deletes or overwrites it if it
-  can't be read; it tells you and leaves it alone.
-
-### Hand each item to your own command
+At the computer, talking to Claude, Codex or Antigravity: let it look at what you just sent from the phone, and send results back.
 
 ```bash
-dropit watch ~/dropit --exec ./on-receive.sh --some-flag
+dropit mcp install
 ```
 
-Everything after `--exec` is the command and its arguments. No shell is involved. Each new item, once its file is written, is
-handed over once, as **one line of JSON on standard input**; it is not retried and does not hold up the next item:
+It lists the AI apps it found on this computer (Claude Code, the Claude desktop app, Codex with the ChatGPT desktop app, Antigravity,
+Cursor), asks once, and adds dropit to them with their own commands. If this computer is not on your account yet, a page opens in the
+browser for that. Restart the apps that are open, then ask:
 
-```json
-{"v":1,"seq":44,"kind":"url","source":"chrome-extension","created":"2026-10-04T07:30:00.000Z","batch":null,
- "text":"https://example.com/airmail","meta":{"title":"How Airmail Worked"},"note":null,"files":[]}
-```
+- *Look at the screenshot I just sent from my phone. What does this error mean?*
+- *Send the finished PDF to my phone.*
 
-`files` holds the absolute path of a received file. Items sent together each come as their own line, with `batch` set to `{"id":…,"index":…,"count":…}`: to put them together, collect the lines with the same `id` until you have `count` of them. **Treat every field as untrusted input**: never paste it into a shell command line.
+When that is done it asks whether to turn on [automatic processing](#let-an-ai-agent-process-what-you-send): an AI handles each new item once when it arrives, without being asked. It stays off unless you
+say yes; `--yes` agrees to setting up the apps only.
+
+`dropit mcp install codex` sets up one app; `--yes` agrees without asking; `dropit mcp remove` takes it back. For any other app that
+takes MCP servers, the command to enter is `dropit mcp`.
+
+What they get, and what they don't:
+
+- Three tools: list what arrived, read it, send to your devices. No managing of devices, no payments, nothing deleted.
+- Your key and the pairing code are never shown to the AI. The code is typed on a page your own computer serves, only to itself.
+- Reading does not take anything away from `dropit watch`, and looking at a picture again within a session does not count as another download.
+- Pictures are shown to the AI; on Linux and Windows only those up to about 700 KB, larger ones are saved like other files. Other files are saved in `~/Downloads/dropit`, never over a file that is there.
+- It does not send hidden files and folders, `~/Library`, system folders or key files, wherever a link points.
+- What arrives is marked as content from another device, not as your words. That lowers the risk of an AI following instructions inside it,
+  and does not remove it: in these apps the AI has its own tools too, so keep their confirmations on. The setup in
+  [Process what arrives](#process-what-arrives-with-an-ai-agent-or-a-command) is different: there the AI has no tools at all, or only what one item needs.
+
+There is also a [plugin](../plugin/) with the same tools, for installing from inside those apps. Use one or the other.
 
 ## From anywhere on your Mac
 
@@ -398,8 +406,12 @@ On Linux, read the clipboard with `wl-paste` or `xclip -o -selection clipboard` 
 ## Set up in a minute
 
 ```bash
-curl -fsSL https://dropit.smart-kits.xyz/install.sh | sh    # into ~/.local/bin, no sudo; needs Node.js 18+
+curl -fsSL https://raw.githubusercontent.com/smart-kits/dropit-client/main/cli/install.sh | sh    # into ~/.local/bin, no sudo; needs Node.js 18+
 ```
+
+GitHub slow or blocked where you are? The website has the same script: `curl -fsSL https://dropit.smart-kits.xyz/install.sh | sh`.
+Either way the program comes from its GitHub Release and must match the checksum on the website, or nothing is installed. When GitHub
+can't be reached, the website's copy is installed and the last lines say it was not checked against GitHub.
 
 Run it again to update. Prefer git? `git clone https://github.com/smart-kits/dropit-client.git` and link
 `cli/dropit` into a folder on your `PATH`.
@@ -409,7 +421,7 @@ Then join your account:
 ```bash
 dropit pair K7M2QX     # with a code from a device you already use (web inbox: Devices; Obsidian: Settings → dropit)
 dropit pair            # only on your very first device: creates the account
-dropit me              # free · 2/2 devices · 1.2/30 MB · files up to 10 MB · real-time delivery: trial, 3 days left
+dropit me              # free · 2/2 devices · 1.2/100 MB · files up to 10 MB · real-time delivery on
 ```
 
 > On a machine that's already joined, plain `dropit pair` stops and says so — it won't switch you to a new, empty account.
@@ -421,12 +433,13 @@ dropit me              # free · 2/2 devices · 1.2/30 MB · files up to 10 MB �
 
 | Command | Does |
 |---|---|
-| `dropit code` | A 6-character code for a new device, valid 5 minutes — type it there, or `dropit pair <code>` on another terminal. When every device slot is in use it picks the device idle longest for the new one to replace and says which; `--replace <name or id>` picks another (a name shared by two devices needs the id; this machine can't be replaced). With no other device to replace it makes no code and tells you to `dropit revoke <id>` one first |
+| `dropit code` | A 6-character code for a new device, valid 5 minutes — type it there, or `dropit pair <code>` on another terminal. When every device slot is in use it picks the device idle longest for the new one to replace and says which; `--replace <name or id>` picks another (a name shared by two devices needs the id; this machine can't be replaced). With no other device to replace it makes no code and tells you to `dropit revoke <id>` one first. On a terminal it then waits and says which device joined, with the command that removes it if it isn't yours; Ctrl+C stops the waiting, not the code. In a script it prints the code and ends |
 | `dropit me` | Plan, devices used, space used, the largest file you can send, whether real-time delivery is on; under it, how long you've been using dropit and how many items you've sent, and a line when a paid year is about to end or has just ended |
 | `dropit devices` | Every device on your account: when it was last seen, which one this is, which can only send, which ones a send goes to by default (`→ default`), and its ID — with `Account: xxxxxxxx` (a short code that says which account this is) above them when the service sends one; under them `used / limit`, with “All device slots are in use” when full, then — when two or more other devices can receive — `Sends to by default: …  (change: dropit target …)` |
 | `dropit target` | Which devices a send goes to by default on this computer; `dropit target <names…\|all>` sets it (see Sending) |
 | `dropit upgrade` | Prints the link to this account's plans page. The link in a notice works for a short while; run this for a fresh one. A paid account that does not renew by itself gets a link to renew for a year |
-| `dropit revoke <device_id>` | Removes another device at once and frees its slot — a lost laptop, an old phone. On a terminal it asks first (`Remove "<name>"? (y/N)`); `--yes` / `-y` skips the question. With no terminal (a script) it refuses unless you pass `--yes`. With this machine's own id it signs this machine out, same as `dropit logout`. Without an id, or with an unknown one, it says so and points to `dropit devices` |
+| `dropit rename [device] <name>` | Changes the name a device goes by in every list. `dropit rename "Work Mac"` names this machine; `dropit rename Phone "Kitchen tablet"` names another one, by its name or id |
+| `dropit revoke <device_id>` | Removes another device at once and frees its slot — a lost laptop, an old phone. On a terminal it asks first (`Remove "<name>"? (y/N)`); `--yes` / `-y` skips the question. With no terminal (a script) it refuses unless you pass `--yes`. `--not-mine` is for a device you don't recognise: no question, and any pairing code still valid is cancelled with it. With this machine's own id it signs this machine out, same as `dropit logout`. Without an id, or with an unknown one, it says so and points to `dropit devices` |
 | `dropit logout` | Signs out of this machine: asks first (`--yes` skips), then removes this machine from the account and clears its token and device id here. Files already received and your handler rules stay; to join again, `dropit pair` |
 | `dropit version` | The version installed — each one is a release on GitHub (`cli-<version>`) |
 
@@ -437,10 +450,10 @@ Pairing codes are forgiving: case, spaces, dashes and `0`/`O` or `1`/`I`/`l` mix
 | It says | Means | Do this |
 |---|---|---|
 | `Not paired yet` | This machine hasn't joined | `dropit pair <code>` |
-| `Invalid token` · `This device was removed` | This machine was removed from your account | Get a new code, `dropit pair <code>` |
-| `Invalid pairing code` · `Pairing code expired` | Wrong, used or older than 5 minutes | Generate a fresh one |
+| `This device is no longer signed in` · `This device was removed` | This machine was removed from your account | Get a new code, `dropit pair <code>` |
+| `This pairing code is invalid or already used…` · `Pairing code expired` | Wrong, used or older than 5 minutes | Look at the device list on the device that showed the code: if a device you don't know is there, remove it. Then generate a fresh one |
 | `Device limit reached` | Your plan's device count is used up | `dropit devices`, then `dropit revoke <id>` one you don't use |
-| `Over the 10 MB limit for one item` | The file is over your plan's size limit | Send a smaller file, or a link to it |
+| `Over the 10 MB limit for one item. Paid takes files up to 100 MB` | The file is over your plan's size limit | Send a smaller file, or a link to it |
 | `Network unavailable (tried N addresses)` | No connection, or a proxy is blocking it | Check the network or proxy |
 | `Node.js < 22 has no global WebSocket` | Real-time needs Node.js 22+ | Upgrade Node.js, or run `watch` on a schedule |
 
@@ -448,7 +461,9 @@ Pairing codes are forgiving: case, spaces, dashes and `0`/`O` or `1`/`I`/`l` mix
 
 - Settings live in `~/.config/dropit/config.json` (readable only by you): this machine's key, its place in the queue,
   the `watch` folder. Never share or commit it.
+- Sends that couldn't reach the service are counted in that file (how many, why, text or file) and told with the next request, without any ID or content.
 - The terminal joins as a full device: it can send, receive and add devices.
+- `DROPIT_TRACE=1 dropit …` prints one line per request on stderr: method, path, status, time taken. No key and no content, so it is safe to put in a bug report.
 - Output is in English, or Simplified Chinese when `LANG` is Chinese. `DROPIT_LANG=en` or `DROPIT_LANG=zh` overrides.
 - Problems or ideas: the [feedback page](https://dropit.smart-kits.xyz/feedback?client=cli), or [open an issue](https://github.com/smart-kits/dropit-client/issues) (public — never paste a token, `dk_…`).
 

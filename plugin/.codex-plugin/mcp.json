@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "dropit": {
+      "command": "node",
+      "args": [
+        "./server.cjs"
+      ],
+      "cwd": "."
+    }
+  }
+}

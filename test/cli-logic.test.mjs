@@ -88,12 +88,19 @@ is('the hourly limit is never sold, even if a link came', withUpgrade('Slow down
 for (const [u, want] of [["https://dropit.example/upgrade?u=1", "https://dropit.example/upgrade?u=1"], ["http://127.0.0.1:8799/upgrade", "http://127.0.0.1:8799/upgrade"], ["http://localhost:8780/x", "http://localhost:8780/x"], ["javascript:alert(1)", null], ["data:text/html,<b>x</b>", null], ["file:///etc/passwd", null], ["obsidian://open?vault=x", null], ["http://evil.example/up", null], ["//evil.example/x", null], ["", null], [null, null]]) is(`a link from the service: ${String(u).slice(0, 40)}`, safeLink(u), want);
 is('a link that is not one to open is left out of the sentence', withUpgrade('Too fast', { upgrade_url: 'javascript:alert(1)', why: 'per_day' }, en), 'Too fast');
 is('no link from the service → the sentence alone (paid accounts, limits Paid does not lift)', withUpgrade('Too fast', { why: 'per_day' }, en), 'Too fast');
-for (const why of ['per_day', 'queue', 'space', 'file_size', 'devices', 'realtime', 'uploads', 'downloads', 'kept']) {
+for (const why of ['per_day', 'queue', 'space', 'file_size', 'devices', 'realtime', 'uploads', 'downloads', 'kept', 'busy']) {
   is(`an upgrade line for why=${why}, both languages`, [en.upgradeFor(why) !== en.upgradeFor('?'), zh.upgradeFor(why) !== zh.upgradeFor('?')], [true, true]);
 }
 is('507 items', errorText('QUOTA_EXCEEDED', { field: 'items' }, 507, en), en.quotaItems);
 is('507 bytes', errorText('QUOTA_EXCEEDED', { field: 'bytes' }, 507, en), en.quotaBytes);
 is('507 without field → old sentence', errorText('QUOTA_EXCEEDED', {}, 507, en), en.errors.QUOTA_EXCEEDED);
+{
+  const now = new Date(2026, 9, 3, 23, 30).getTime();
+  is('close to the day\'s limit: one line', P.nearLine({ items_today: 6, items_per_day: 7, retry_after: 1800 }, en, now), en.nearLeft(1, '00:00'));
+  is('the last one of the day, zh', P.nearLine({ items_today: 7, items_per_day: 7, retry_after: 1800 }, zh, now), zh.nearNone(7, '00:00'));
+  is('nothing given: no line', [P.nearLine(undefined, en, now), P.nearLine({ items_today: 6 }, en, now)], [null, null]);
+}
+is('503 circuit, free only', errorText('GLOBAL_CIRCUIT_OPEN', { retry_after: 60, scope: 'free' }, 503, en), en.freeFull);
 is('503 circuit', errorText('GLOBAL_CIRCUIT_OPEN', { retry_after: 60 }, 503, en), en.errors.GLOBAL_CIRCUIT_OPEN);
 is('blob unavailable', errorText('BLOB_UNAVAILABLE', {}, 503, zh), zh.errors.BLOB_UNAVAILABLE);
 is('unknown code, 4xx → HTTP status', errorText('SOMETHING_NEW', {}, 400, en), en.httpFailed(400));
@@ -112,18 +119,18 @@ is('…a short one is unchanged', deviceNameOf('mac'), 'CLI · mac');
 const DAY = 86_400_000;
 const base = { plan: 'free', devices_used: 1, devices_limit: 2, bytes_used: 0, bytes_limit: 31457280, item_bytes_limit: 5242880 };
 is('trial with days left', meLine({ ...base, ws_available: true, realtime_until: now + 2.5 * DAY }, en, now),
-  'free · 1/2 devices · 0.0/30 MB · files up to 5 MB · real-time delivery: trial, 3 days left');
+  'Free · 1/2 devices · 0.0/30 MB · files up to 5 MB · real-time delivery: trial, 3 days left');
 is('trial under a day', meLine({ ...base, ws_available: true, realtime_until: now + 3_600_000 }, en, now),
-  'free · 1/2 devices · 0.0/30 MB · files up to 5 MB · real-time delivery: trial, less than a day left');
+  'Free · 1/2 devices · 0.0/30 MB · files up to 5 MB · real-time delivery: trial, less than a day left');
 is('trial over', meLine({ ...base, ws_available: false, realtime_until: now - DAY }, en, now),
-  'free · 1/2 devices · 0.0/30 MB · files up to 5 MB · real-time delivery: trial ended');
+  'Free · 1/2 devices · 0.0/30 MB · files up to 5 MB · real-time delivery: trial ended');
 is('null → always on', meLine({ ...base, plan: 'pro', devices_limit: null, ws_available: true, realtime_until: null }, en, now),
   'pro · 1/∞ devices · 0.0/30 MB · files up to 5 MB · real-time delivery on');
 is('older service: no realtime_until, no item limit → ws_available', meLine(
   { plan: 'free', devices_used: 2, devices_limit: 2, bytes_used: 1258291, bytes_limit: 31457280, ws_available: false }, en, now),
-  'free · 2/2 devices · 1.2/30 MB · real-time delivery not included');
+  'Free · 2/2 devices · 1.2/30 MB · real-time delivery not included');
 is('zh trial', meLine({ ...base, ws_available: true, realtime_until: now + 3 * DAY }, zh, now),
-  'free · 1/2 台设备 · 0.0/30 MB · 单个文件最大 5 MB · 实时送达体验：还剩 3 天');
+  '免费版 · 1/2 台设备 · 0.0/30 MB · 单个文件最大 5 MB · 实时送达体验：还剩 3 天');
 
 // ── Upgrade moments: numbers from the service, lines once, nothing made up ──
 {
@@ -144,7 +151,7 @@ is('zh trial', meLine({ ...base, ws_available: true, realtime_until: now + 3 * D
     const bare = { left: S.daysLeft(3), items: 0, devices: 0, rich: false };
     for (const kind of ['soon', 'ending', 'over', 'plan']) {
       const text = S.moment(kind, rich);
-      ok(`${lang} ${kind}: the data version says items, devices and what Paid adds`, /41/.test(text) && /\b2\b/.test(text) && /300/.test(text) && /100/.test(text) && /10\b/.test(text), text);
+      ok(`${lang} ${kind}: the data version says items and what Paid adds, not a count of devices`, /41/.test(text) && !/\b2 (devices|台设备)/.test(text) && /300/.test(text) && /100/.test(text) && /10\b/.test(text), text);
       ok(`${lang} ${kind}: no number the service did not give`, !/\d/.test(S.moment(kind, { ...bare, left: null }).replace(/不到 1 天/, '')) && !/\d/.test(S.moment(kind, { rich: false }).replace(/不到 1 天/, '')), S.moment(kind, bare));
       ok(`${lang} ${kind}: no storage / cloud / backup wording, no implementation talk`, !/storage|cloud|backup|存储|云盘|备份|new accounts|新账号|catches up and exits|拉到/i.test(text + S.moment(kind, bare)), text);
     }
@@ -201,6 +208,7 @@ is('zh trial', meLine({ ...base, ws_available: true, realtime_until: now + 3 * D
 is('first machine, no code → create', pairAction([], false), { action: 'create' });
 is('joined machine, no code → refuse', pairAction([], true), { action: 'refuse' });
 is('joined machine, --new → create', pairAction(['--new'], true), { action: 'create' });
+is('a code typed in groups is one code', pairAction(['1N', 'V0A6'], false), { action: 'join', code: '1NV0A6' });
 is('with a code → join, joined or not', [pairAction(['k7m2qx'], true), pairAction(['k7m2qx'], false)],
   [{ action: 'join', code: 'k7m2qx' }, { action: 'join', code: 'k7m2qx' }]);
 ok('refusal names both ways out', en.alreadyJoined.includes('dropit pair <code>') && en.alreadyJoined.includes('dropit pair --new')
@@ -333,7 +341,7 @@ ok('refusal names both ways out', en.alreadyJoined.includes('dropit pair <code>'
     await scenario('T1', { handler: (r) => (r.path === '/v1/me' ? answer(200, ME({ realtime_until: T0 + 2.5 * 86_400_000, trial_available: true })) : r.path === '/v1/plans' ? answer(200, PLANS) : null), ws: (w) => opens(w) }, async () => {
       await advance(2000);
       const line = logs.find((l) => /3 days left/.test(l));
-      ok('T1: three days out, watch says so once at start, with what the account had and what Paid adds', !!line && /41 items/.test(line) && /2 devices/.test(line) && /300 items a day/.test(line) && /100 MB/.test(line) && /up to 10 devices/.test(line), logs.join(' | '));
+      ok('T1: three days out, watch says so once at start, with what the account had and what Paid adds', !!line && /41 items/.test(line) && !/2 devices/.test(line) && /300 items a day/.test(line) && /100 MB/.test(line) && /up to 10 devices/.test(line), logs.join(' | '));
       ok('…the price line names the first month and the year, and the link has a line to itself', /first month \$1\.90, then \$19\.90\/year/.test(line) && line.split('\n').some((l) => /^https:\/\/dropit\.test\/upgrade\?.*&src=cli$/.test(l)), line);
       ok('…and it goes to the plans page, not the checkout, saying why it was shown', !/buy=/.test(line) && /why=realtime/.test(line), line);
       ok('…and says how to get a fresh link', /dropit upgrade/.test(line), line);
@@ -358,7 +366,7 @@ ok('refusal names both ways out', en.alreadyJoined.includes('dropit pair <code>'
       await advance(2000);
       const line = logs.find((l) => /real-time delivery trial has ended/.test(l));
       ok('T3: exits after catching up (code 0)', exits[0] === 0, JSON.stringify(exits));
-      ok('T3: says what the account had', !!line && /41 items/.test(line) && /2 devices/.test(line), logs.join(' | '));
+      ok('T3: says what the account had', !!line && /41 items/.test(line) && !/2 devices/.test(line), logs.join(' | '));
       ok('T3: the link is on its own line, tagged with this client, and goes to the plans page', !!line && line.split('\n').some((l) => /^https:.*&src=cli$/.test(l)) && !/buy=/.test(line), line);
     });
     await scenario('T3, account unreadable', { handler: (r) => (r.path === '/v1/ws/ticket' ? answer(403, { error: 'WS_REQUIRES_PAID', reason: 'trial_over' }) : null) }, async () => {
@@ -660,6 +668,7 @@ ok('refusal names both ways out', en.alreadyJoined.includes('dropit pair <code>'
     ok('devices: the id column starts at the same place in every row', new Set(lines.map((l, k) => col(l, list[k].device_id))).size === 1, lines.join('\n'));
     ok('devices: this machine and a send-only one are tagged, the others are not', lines[0].includes(zh.devThis) && lines[2].includes(zh.devSendOnly) && !lines[1].includes(zh.devThis) && !lines[1].includes(zh.devSendOnly), lines.join('\n'));
     ok('devices: when it was last seen, in words', lines[0].includes('刚刚') && lines[1].includes('3 分钟前') && lines[2].includes('昨天'), lines.join('\n'));
+    ok('devices: an AI app is shown as one', deviceLines([...list, { device_id: 'd_gpt', name: 'ChatGPT', scope: 'ingest_only', type: 'ai' }], 'd_me', zh, NOW).some((l) => l.includes('ChatGPT') && l.includes('AI 应用')));
     ok('devices: English reads "now", "3 min ago", "1 d ago"', ['now', '3 min ago', '1 d ago'].every((w) => deviceLines(list, 'd_me', en, NOW).join('\n').includes(w)));
   }
 
@@ -674,7 +683,7 @@ ok('refusal names both ways out', en.alreadyJoined.includes('dropit pair <code>'
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
     const u = new URL(url);
-    const r = { method: init.method ?? 'GET', path: u.pathname, query: u.searchParams, body: typeof init.body === 'string' ? JSON.parse(init.body) : null };
+    const r = { method: init.method ?? 'GET', path: u.pathname, query: u.searchParams, headers: init.headers ?? {}, body: typeof init.body === 'string' ? JSON.parse(init.body) : null };
     reqs.push(r);
     if (init.body && typeof init.body.cancel === 'function') await init.body.cancel().catch(() => {});
     const got = await route(r);
@@ -712,6 +721,20 @@ ok('refusal names both ways out', en.alreadyJoined.includes('dropit pair <code>'
     ok('…order: the text first, then the file; exit not forced', paths(r).indexOf('POST /v1/ingest') < paths(r).indexOf('POST /v1/ingest/file') && r.exit === null, JSON.stringify(paths(r)));
     const plain = await run(() => cli.send(['-f', f1]));
     ok('send -f file alone: no text, no batch', !plain.reqs.some((x) => x.path === '/v1/ingest') && plain.reqs.find((x) => x.path === '/v1/ingest/file').query.get('group') === null);
+    is('…with the sum of its bytes, so that a file made again under the same name is not taken for the same one', plain.reqs.find((x) => x.path === '/v1/ingest/file').headers['x-dropit-sum'], await cli.contentSum(f1));
+    const f9 = join(HOME, 'big9.bin'); fsx.writeFileSync(f9, Buffer.alloc(2048));
+    const small = (more) => (r) => (r.path === '/v1/me' ? answer(200, { item_bytes_limit: 1024, ...more }) : r.path === '/v1/plans' ? answer(200, { limits: { paid: { fileMB: 100 } } })
+      : r.path === '/v1/ingest/file' ? answer(413, { error: 'PAYLOAD_TOO_LARGE', field: 'size', limit: 1024, ...more }) : null);
+    for (const [what, words] of [['one file (the service refuses it)', ['-f', f9]], ['with others (known before anything goes)', ['-f', f1, f9]]]) {
+      route = small({ upgrade_url: 'https://dropit.test/upgrade?u=1' });
+      const free = await run(() => cli.send(words));
+      route = small({});
+      const paidOne = await run(() => cli.send(words));
+      route = () => null;
+      const said = (r) => [r.thrown, ...r.err].join();
+      ok(`too big for Free, ${what}: says what Paid takes; on Paid only the limit, and the plans are not asked for`, said(free).includes('Paid takes files up to 100 MB') && said(free).includes('https://dropit.test/upgrade')
+        && /limit for one item/.test(said(paidOne)) && !said(paidOne).includes('Paid takes') && !paidOne.reqs.some((x) => x.path === '/v1/plans'), JSON.stringify([said(free), said(paidOne)]));
+    }
     const both = await run(() => cli.send(['hi', '-f', f1, '--batch', 'bGRPabc123', '--of', '2', '--at', '2']));
     ok('a text with --batch is refused, nothing sent', both.exit === 1 && both.err.includes(en.textWithBatch) && both.reqs.length === 0, JSON.stringify(both));
   }
@@ -963,6 +986,7 @@ ok('refusal names both ways out', en.alreadyJoined.includes('dropit pair <code>'
     ok('code: --replace a shared name asks for an id and lists them', pl('Office web').error?.includes(en.ambiguous('Office web', 2)) && pl('Office web').error.includes('d_o1') && pl('Office web').error.includes('d_o2'));
     ok('code: --replace an unknown name says so', pl('Nope').error?.includes(en.noDevice('Nope')));
     ok('code: a removed device is not offered', pl(undefined, FULL, [...DEVICES, { device_id: 'd_x', name: 'Gone', scope: 'full', last_seen_at: 1, revoked_at: 5 }]).pick.device_id === 'd_lin');
+    ok('code: an AI app holds no slot and is not offered', pl(undefined, FULL, [...DEVICES, { device_id: 'd_gpt', name: 'ChatGPT', scope: 'ingest_only', type: 'ai', last_seen_at: 1 }]).pick.device_id === 'd_lin');
     ok('code: full with only this machine → no pick', (() => { const r = pl(undefined, { devices_used: 1, devices_limit: 1 }, [DEVICES[0]]); return r.full && r.pick === null; })());
     const fl = ['--replace', 'My Pixel', 'x']; const fl2 = ['--replace=Home Linux'];
     is('code: --replace <v> and --replace=<v> are taken out of the arguments', [cli.flagValue(fl, '--replace', 'm'), fl, cli.flagValue(fl2, '--replace', 'm'), fl2], ['My Pixel', ['x'], 'Home Linux', []]);
@@ -988,6 +1012,26 @@ ok('refusal names both ways out', en.alreadyJoined.includes('dropit pair <code>'
     route = (q) => (q.path === '/v1/pair' ? answer(200, { code: 'ABC234', expires_at: NOW + 300_000 }) : null);
     r = await run(() => cli.newCode([]));
     is('dropit code, room left: a plain POST /v1/pair, nothing replaced', [r.reqs.find((x) => x.path === '/v1/pair')?.body], [null]);
+    ok('dropit code, not on a terminal: prints the code and ends, without looking for who joins', r.out[0].startsWith('ABC234') && paths(r).filter((p) => p === 'GET /v1/devices').length === 1);
+    // On a terminal it waits: a clock that only moves when it sleeps
+    const waiting = async (after, gone = null) => {
+      let now = NOW, looks = 0;
+      route = (q) => {
+        if (q.path === '/v1/pair') return answer(200, { code: 'ABC234', expires_at: NOW + 300_000 });
+        if (q.path !== '/v1/devices' || looks++ === 0) return null;
+        return now - NOW >= after ? answer(200, { devices: [...DEVICES.filter((d) => d.device_id !== gone), { device_id: 'd_new', name: 'Pixel\u001b[31m 8', scope: 'full' }] }) : null;
+      };
+      const out = await run(() => cli.newCode([], { tty: true, now: () => now, sleep: async (ms) => { now += ms; } }));
+      return { ...out, looks, took: now - NOW };
+    };
+    r = await waiting(9_000);
+    ok('dropit code on a terminal: names who joined, and the command that removes it', r.out.at(-1).includes('Pixel') && r.out.at(-1).includes('joined') && !r.out.at(-1).includes('\u001b[31m') && r.out.at(-1).includes('dropit revoke d_new --not-mine') && r.took === 12_000, JSON.stringify(r));
+    r = await waiting(9_000, 'd_pix');
+    ok('…and whose place it took', r.out.at(-1).includes('My Pixel'), r.out.at(-1));
+    r = await waiting(300_000);
+    ok('…one last look as the code runs out', r.out.at(-1).includes('d_new') && r.took === 300_000, JSON.stringify(r));
+    r = await waiting(Infinity);
+    ok('…nobody: says so and ends, after at most 75 looks', r.out.at(-1) === en.codeUnused && r.looks <= 76, String(r.looks));
     route = (q) => (q.path === '/v1/me' ? answer(200, { devices_used: 6, devices_limit: 6 }) : null);
     r = await run(() => cli.devices());
     ok('dropit devices: when full, the count line says so', r.out.some((l) => l.includes(en.devFull)), r.out.join('|'));
@@ -1030,9 +1074,26 @@ ok('refusal names both ways out', en.alreadyJoined.includes('dropit pair <code>'
   {
     const NOWX = Date.now();
     const m = { plan: 'free', paid_until: NOWX - 1000, paid_grace_until: NOWX + 5 * 86400000, realtime_until: NOWX - 86400000, trial_available: true };
+    ok('me: Paid is named in the language of the rest', cli.meLine({ ...m, plan: 'paid' }, zh, NOWX).startsWith('付费版 · ') && cli.meLine({ ...m, plan: 'paid' }, en, NOWX).startsWith('Paid · '));
     ok('me: realtime says Paid has ended, not the trial', cli.meLine(m, en, NOWX).endsWith(en.rtPaidEnded) && cli.meLine(m, zh, NOWX).endsWith(zh.rtPaidEnded));
     ok('…an account that never paid still says the trial ended', cli.meLine({ ...m, paid_until: null, paid_grace_until: null }, en, NOWX).endsWith(en.rtTrialOver));
     ok('…no trial price offered to an account that had Paid', cli.momentFacts({ me: m, plans: { plans: [{ id: 'year', price: { cents: 1990 }, trial: { cents: 190 } }] } }).trial === null);
+  }
+
+  // dropit rename: this machine with one word, another device by name or id with two
+  {
+    route = (q) => (q.method === 'PUT' ? answer(200, { device_id: 'x', name: 'New' }) : null);
+    writeConfig(base);
+    const put = (r) => r.reqs.filter((q) => q.method === 'PUT').map((q) => q.path);
+    let r = await run(() => cli.rename(['New']));
+    ok('rename with only a name: this machine', put(r)[0] === '/v1/devices/d_me/name' && r.out.at(-1).includes('New'), JSON.stringify(r));
+    r = await run(() => cli.rename(['my pixel', 'New']));
+    ok('rename <name> <new>: found by name, whatever the case', put(r)[0] === '/v1/devices/d_pix/name' && r.out.at(-1) === en.renamed('My Pixel', 'New'), JSON.stringify(r));
+    r = await run(() => cli.rename(['d_lin', 'New']));
+    ok('rename <id> <new>', put(r)[0] === '/v1/devices/d_lin/name');
+    r = await run(() => cli.rename(['Nobody', 'New']));
+    ok('a device that is not there: said, nothing sent', r.exit === 1 && !put(r).length && r.err.join('').includes('Nobody'), JSON.stringify(r));
+    for (const a of [[], ['  '], ['a', 'b', 'c']]) { r = await run(() => cli.rename(a)); ok(`rename ${JSON.stringify(a)}: how to use it`, r.exit === 1 && r.err.join('').includes('dropit rename') && !put(r).length); }
   }
 
   // dropit revoke / logout: asks first; --yes skips; no terminal and no --yes refuses
@@ -1052,6 +1113,10 @@ ok('refusal names both ways out', en.alreadyJoined.includes('dropit pair <code>'
     ok('--yes: no question, also with no terminal', gone.at(-1) === '/v1/devices/d_lin' && r.out.at(-1) === en.revoked('Home Linux'));
     r = await run(() => cli.revoke(['-y', 'd_o1'], io(false)));
     ok('-y, before the id: the same', gone.at(-1) === '/v1/devices/d_o1');
+    r = await run(() => cli.revoke(['d_pix', '--not-mine'], io(false)));
+    ok('--not-mine: no question, and the pairing code still valid is cancelled too', r.exit === null && r.reqs.at(-1).method === 'DELETE' && r.reqs.at(-1).path === '/v1/devices/d_pix' && r.reqs.at(-1).query.get('revoke_codes') === '1', JSON.stringify([gone, r.reqs]));
+    r = await run(() => cli.revoke(['d_me', '--not-mine'], io(false)));
+    ok('--not-mine with this machine\'s own id still needs --yes', r.exit === 1 && gone.at(-1) !== '/v1/devices/d_me');
     r = await run(() => cli.revoke(['d_nope', '--yes'], io(false)));
     ok('an id that is not in the list: said, nothing sent', r.exit === 1 && r.err.join('').includes(en.revokeUnknown('d_nope')) && !gone.includes('/v1/devices/d_nope'), JSON.stringify(r));
     r = await run(() => cli.revoke([], io(true, 'y')));

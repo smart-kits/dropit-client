@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "dropit": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/server.cjs"
+      ]
+    }
+  }
+}

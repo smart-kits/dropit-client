@@ -1,0 +1,15 @@
+{
+  "name": "dropit",
+  "owner": {
+    "name": "smart-kits",
+    "url": "https://github.com/smart-kits"
+  },
+  "description": "dropit for AI apps",
+  "plugins": [
+    {
+      "name": "dropit",
+      "source": "./",
+      "description": "Look at what you just sent from your phone, and have text, links and files sent to your phone and other devices, from the AI app you are working in."
+    }
+  ]
+}

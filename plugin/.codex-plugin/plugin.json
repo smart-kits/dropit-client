@@ -1,0 +1,41 @@
+{
+  "name": "dropit",
+  "version": "1.0.0",
+  "description": "Look at what you just sent from your phone, and have text, links and files sent to your phone and other devices, from the AI app you are working in.",
+  "author": {
+    "name": "smart-kits",
+    "url": "https://github.com/smart-kits"
+  },
+  "homepage": "https://dropit.smart-kits.xyz",
+  "repository": "https://github.com/smart-kits/dropit-plugin",
+  "license": "MIT",
+  "keywords": [
+    "phone",
+    "send",
+    "receive",
+    "files",
+    "screenshots",
+    "devices",
+    "sync"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.codex-plugin/mcp.json",
+  "interface": {
+    "displayName": "dropit",
+    "shortDescription": "Your phone, from your AI app",
+    "longDescription": "Look at what you just sent from your phone, and have text, links and files sent to your phone and other devices, from the AI app you are working in.",
+    "developerName": "smart-kits",
+    "category": "Productivity",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "websiteURL": "https://dropit.smart-kits.xyz",
+    "privacyPolicyURL": "https://dropit.smart-kits.xyz/privacy",
+    "defaultPrompt": [
+      "Look at the screenshot I just sent from my phone",
+      "Send this file to my phone",
+      "What did I send from my phone today?"
+    ]
+  }
+}

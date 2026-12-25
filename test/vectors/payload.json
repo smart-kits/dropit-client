@@ -526,31 +526,53 @@
   ],
   [
    [
-    "https://old.example"
+    "https://old.example",
+    "http://127.0.0.1.evil.example"
    ],
    [
     "https://dropit.smart-kits.xyz"
    ],
    [
-    "https://old.example",
     "https://dropit.smart-kits.xyz"
    ]
   ],
   [
    [
-    "https://dropit.smart-kits.xyz",
-    "https://b.example"
-   ],
-   [
+    "https://b.example",
     "https://dropit.smart-kits.xyz"
    ],
    [
     "https://dropit.smart-kits.xyz",
     "https://b.example"
+   ],
+   [
+    "https://b.example",
+    "https://dropit.smart-kits.xyz"
+   ]
+  ],
+  [
+   [
+    "http://127.0.0.1:8799"
+   ],
+   [
+    "https://dropit.smart-kits.xyz"
+   ],
+   [
+    "http://127.0.0.1:8799",
+    "https://dropit.smart-kits.xyz"
    ]
   ]
  ],
  "errorText": [
+  {
+   "code": "GLOBAL_CIRCUIT_OPEN",
+   "data": {
+    "scope": "free"
+   },
+   "status": 503,
+   "now_local": "2026-10-03T23:30",
+   "expect": "freeFull"
+  },
   {
    "code": "PAYLOAD_TOO_LARGE",
    "data": {
@@ -696,6 +718,11 @@
   "PAYLOAD_TOO_LARGE",
   "GLOBAL_CIRCUIT_OPEN",
   "BLOB_UNAVAILABLE",
+  "INVALID_REQUEST",
+  "NOT_FOUND",
+  "INTERNAL",
+  "SCHEMA_OUTDATED",
+  "ITEM_EXPIRED",
   "TARGET_UNAVAILABLE"
  ],
  "deviceKey": [
