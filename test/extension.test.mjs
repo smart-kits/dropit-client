@@ -6,8 +6,7 @@
  */
 import {
   META_BUDGET, TITLE_MAX, DESCRIPTION_MAX, FROM_URL_MAX, FILES_MAX, squash, clip, pageMeta, fromMeta, fitMeta, kindOf,
-  fileNameOf, MENUS, FILE_EXT, groupsFor, leftOver, resumeGroups, intentOf, mb, fileSize, errorText, safeLink, upgradeLink, deviceFullHelp, endpointList, isPdf, seqRange, openableLink, hostOf, fileSizeWall, goneWall, paymentsOff,
-} from '../extension/payload.js';
+  fileNameOf, MENUS, FILE_EXT, groupsFor, leftOver, resumeGroups, pool, fileTimeout, intentOf, mb, fileSize, errorText, safeLink, upgradeLink, deviceFullHelp, endpointList, isPdf, seqRange, openableLink, hostOf, fileSizeWall, goneWall, paymentsOff, nearLine, keepNotes } from '../extension/payload.js';
 import { STRINGS } from '../extension/i18n.js';
 import * as P from '../extension/pow.js';
 import { accountTag, deviceSuffix, reconcile, toValue, canChoose, withDeviceCount, destLine, inListOrder, shortTarget } from '../extension/targets.js';
@@ -67,6 +66,10 @@ const size = (m) => new TextEncoder().encode(JSON.stringify(m)).length;
 {
   eq('E5 empty title and description', pageMeta({ title: ' ', description: '' }), {});
   eq('E5 nothing → null', fitMeta({}), null);
+  {
+    const note = '写'.repeat(330), m = fitMeta({ title: '题'.repeat(200), description: '述'.repeat(300), from: { url: 'https://a.com/' + 'p'.repeat(900), title: '来'.repeat(200) }, note, ask: 'none' });
+    ok('E5 what the person wrote stays whole; the page’s own words give way', m.note === note && m.ask === 'none' && new TextEncoder().encode(JSON.stringify(m)).length <= META_BUDGET, JSON.stringify(m).slice(0, 200));
+  }
   eq('E5 group survives alone', fitMeta({ title: '', group: { id: 'abcdef', i: 1, n: 2 } }), { group: { id: 'abcdef', i: 1, n: 2 } });
 }
 
@@ -131,13 +134,19 @@ for (const [lang, t] of Object.entries(STRINGS)) {
   eq(`E11 ${lang} older service`, errorText('RATE_LIMITED', { retry_after: 1800 }, 429, t), t.errors.RATE_LIMITED);
   eq(`E11 ${lang} today's uploads have their own sentence`, errorText('RATE_LIMITED', { window: 'day', field: 'uploads', retry_after: 1800 }, 429, t, now), t.rateDayUploads('00:00'));
   eq(`E11 ${lang} today's downloads have theirs`, errorText('RATE_LIMITED', { window: 'day', field: 'downloads', retry_after: 1800 }, 429, t, now), t.rateDayDownloads('00:00'));
+  eq(`E11 ${lang} too many devices joined today is not called sends`, errorText('RATE_LIMITED', { window: 'day', field: 'pairings', retry_after: 1800 }, 429, t, now), t.rateDayPairings('00:00'));
   ok(`E11 ${lang} uploads and downloads are not called sends`, ![t.rateDayUploads('x'), t.rateDayDownloads('x')].includes(t.rateDay('x')));
   ok(`E12 ${lang} space full says when room frees up`, errorText('QUOTA_EXCEEDED', { field: 'bytes', frees_in: 7200 }, 507, t) === t.quotaBytesIn(t.span(7200)) && t.span(7200).includes('2'));
   ok(`E12 ${lang} queue full says when room frees up`, errorText('QUOTA_EXCEEDED', { field: 'items', frees_in: 90000 }, 507, t) === t.quotaItemsIn(t.span(90000)));
   eq(`E12 ${lang} …and without the time the plain sentence`, errorText('QUOTA_EXCEEDED', { field: 'bytes' }, 507, t), t.quotaBytes);
   eq(`E12 ${lang} a span under an hour`, t.span(600), lang === 'zh' ? '不到 1 小时' : 'under an hour');
-  for (const why of ['per_day', 'queue', 'space', 'file_size', 'devices', 'realtime', 'uploads', 'downloads', 'kept']) ok(`E13 ${lang} an upgrade line for why=${why}`, typeof t.upgradeFor(why) === 'string' && t.upgradeFor(why) !== t.upgradeFor('nonsense'));
+  for (const why of ['per_day', 'queue', 'space', 'file_size', 'devices', 'realtime', 'uploads', 'downloads', 'kept', 'busy']) ok(`E13 ${lang} an upgrade line for why=${why}`, typeof t.upgradeFor(why) === 'string' && t.upgradeFor(why) !== t.upgradeFor('nonsense'));
   ok(`E13 ${lang} an unknown reason still says something`, t.upgradeFor('nonsense').length > 0);
+  eq(`E34 ${lang} only what Free shares is used up`, errorText('GLOBAL_CIRCUIT_OPEN', { scope: 'free' }, 503, t), t.freeFull);
+  ok(`E34 ${lang} …everything stopped is another sentence`, errorText('GLOBAL_CIRCUIT_OPEN', {}, 503, t) === t.errors.GLOBAL_CIRCUIT_OPEN && t.freeFull !== t.errors.GLOBAL_CIRCUIT_OPEN);
+  eq(`E35 ${lang} close to the day's limit: one line`, nearLine({ items_today: 6, items_per_day: 7, retry_after: 1800 }, t, now), t.nearLeft(1, '00:00'));
+  eq(`E35 ${lang} the last one of the day`, nearLine({ items_today: 7, items_per_day: 7, retry_after: 1800 }, t, now), t.nearNone(7, '00:00'));
+  eq(`E35 ${lang} nothing given, or something odd: no line`, [undefined, null, {}, { items_today: 6 }, { items_today: 'x', items_per_day: 7, retry_after: 1 }].map((n) => nearLine(n, t, now)), [null, null, null, null, null]);
   eq(`E12 ${lang} queue full`, errorText('QUOTA_EXCEEDED', { field: 'items' }, 507, t), t.quotaItems);
   if (lang === 'en') {
     const up = 'https://dropit.example/upgrade?u=1&why=per_day&buy=year';
@@ -191,19 +200,19 @@ eq('fileSize', [fileSize(11), fileSize(14 * 1024), fileSize(2.34 * 1048576)], ['
   const fileA = { name: 'a.png' }, fileB = { name: 'b.png' }, fileC = { name: 'c.png' };
   const keys = ['words', fileA, fileB, fileC];
   const groups = groupsFor(4, 'abcdefgh');
-  eq('E13b nothing left when the first one failed (nothing went): a plain retry', leftOver(groups, keys, 0), null);
-  eq('E13b one thing is no batch', leftOver(groupsFor(1), ['x'], 0), null);
-  const left = leftOver(groups, keys, 2);                 // the words and a.png went; b.png failed; c.png was never started
+  eq('E13b nothing left when the first one failed (nothing went): a plain retry', leftOver(groups, keys, [0, 1, 2, 3]), null);
+  eq('E13b one thing is no batch', leftOver(groupsFor(1), ['x'], [0]), null);
+  const left = leftOver(groups, keys, [2, 3]);                 // the words and a.png went; b.png failed; c.png was never started
   eq('E13b what is left: the batch, its size, the place each had', [left.id, left.n, left.places], ['abcdefgh', 4, [3, 4]]);
   eq('E13b the same things again: same id, same places, same count (not a new batch of two)', resumeGroups(left, [fileB, fileC]),
     [{ id: 'abcdefgh', i: 3, n: 4 }, { id: 'abcdefgh', i: 4, n: 4 }]);
-  eq('E13b one thing left is still the 4th of its batch', resumeGroups(leftOver(groups, keys, 3), [fileC]), [{ id: 'abcdefgh', i: 4, n: 4 }]);
+  eq('E13b one thing left is still the 4th of its batch', resumeGroups(leftOver(groups, keys, [3]), [fileC]), [{ id: 'abcdefgh', i: 4, n: 4 }]);
   eq('E13b something else added: a new batch', resumeGroups(left, [fileB, fileC, { name: 'd.png' }]), null);
   eq('E13b one taken away: a new batch', resumeGroups(left, [fileC]), null);
   eq('E13b the same count, another file: a new batch', resumeGroups(left, [fileB, { name: 'x.png' }]), null);
   eq('E13b nothing remembered: a new batch', resumeGroups(null, [fileB]), null);
-  const t2 = leftOver(groupsFor(2, 'zzzzzzzz'), ['edited text', fileA], 1);
-  eq('E13b a text is the same by its words: edited, it is not the same thing', [resumeGroups(t2, [fileA]) !== null, resumeGroups(leftOver(groupsFor(3, 'zzzzzzzz'), ['t', 'u', fileA], 1), ['t', fileA])], [true, null]);
+  const t2 = leftOver(groupsFor(2, 'zzzzzzzz'), ['edited text', fileA], [1]);
+  eq('E13b a text is the same by its words: edited, it is not the same thing', [resumeGroups(t2, [fileA]) !== null, resumeGroups(leftOver(groupsFor(3, 'zzzzzzzz'), ['t', 'u', fileA], [1, 2]), ['t', fileA])], [true, null]);
 }
 
 // E16 · a saved default meets the devices there are now: only what is gone leaves
@@ -285,13 +294,14 @@ eq('fileSize', [fileSize(11), fileSize(14 * 1024), fileSize(2.34 * 1048576)], ['
 {
   const D = ['https://dropit.smart-kits.xyz'];
   eq('endpoints: nothing stored → built-in', endpointList(undefined, D), D);
-  eq('endpoints: an old stored address no longer strands the browser', endpointList(['https://old.example'], D), ['https://old.example', ...D]);
-  eq('endpoints: no duplicates, order kept', endpointList(['https://dropit.smart-kits.xyz', 'https://b.example'], D), ['https://dropit.smart-kits.xyz', 'https://b.example']);
+  eq('endpoints: an address that is not built in any more never gets the key', endpointList(['https://old.example', 'http://127.0.0.1.evil.example', null], D), D);
+  eq('endpoints: this machine, for development', endpointList(['http://127.0.0.1:8799'], D), ['http://127.0.0.1:8799', ...D]);
+  eq('endpoints: no duplicates, order kept', endpointList(['https://b.example', 'https://dropit.smart-kits.xyz'], ['https://dropit.smart-kits.xyz', 'https://b.example']), ['https://b.example', 'https://dropit.smart-kits.xyz']);
 }
 
 // A dropped connection (a flaky proxy) is tried again — but never for joining or creating an account
 {
-  globalThis.chrome = { storage: { local: { get: async () => ({ token: 't', endpoints: ['https://a.example'] }), set: async () => {}, remove: async () => {} } } };
+  globalThis.chrome = { storage: { local: { get: async () => ({ token: 't', endpoints: ['http://127.0.0.1:8799'] }), set: async () => {}, remove: async () => {} } } };
   const { api } = await import('../extension/api.js');
   const seen = [];
   let drops = 2;
@@ -302,16 +312,16 @@ eq('fileSize', [fileSize(11), fileSize(14 * 1024), fileSize(2.34 * 1048576)], ['
   };
   const me = await api('GET', '/v1/me');
   ok('a read gets through after two dropped connections, on the same address', me.plan === 'free'
-    && seen.length === 3 && seen.every((x) => x === 'GET https://a.example/v1/me'), JSON.stringify(seen));
+    && seen.length === 3 && seen.every((x) => x === 'GET http://127.0.0.1:8799/v1/me'), JSON.stringify(seen));
   seen.length = 0;
   globalThis.fetch = async (url, init) => { seen.push(`${init.method} ${url}`); throw new TypeError('Failed to fetch'); };
   let err = null;
   try { await api('POST', '/v1/accounts', {}, { auth: false }); } catch (e) { err = e; }
   ok('creating an account is sent once per address, never repeated', err?.code === 'OFFLINE'
-    && seen.length === 2 && seen[0] === 'POST https://a.example/v1/accounts', JSON.stringify(seen));
+    && seen.length === 2 && seen[0] === 'POST http://127.0.0.1:8799/v1/accounts', JSON.stringify(seen));
 }
 
-// A request without a file gives up after a while; a file upload is never cut short
+// A request without a file gives up after a while; a file upload gets time for its size
 {
   const { api } = await import('../extension/api.js');
   const signals = [];
@@ -319,12 +329,58 @@ eq('fileSize', [fileSize(11), fileSize(14 * 1024), fileSize(2.34 * 1048576)], ['
   await api('GET', '/v1/me');
   await api('POST', '/v1/ingest/file?x=1', new Blob(['abc'], { type: 'text/plain' }), { type: 'text/plain' });
   ok('TO1 a JSON request carries a timeout signal', signals[0] instanceof AbortSignal);
-  ok('TO1 a file upload carries none', signals[1] === null);
+  ok('TO1 a file upload carries one too (its length goes by the size, E33)', signals[1] instanceof AbortSignal);
   let tries = 0;
   globalThis.fetch = async () => { tries++; throw new DOMException('timed out', 'TimeoutError'); };
   let err = null;
   try { await api('POST', '/v1/accounts', {}, { auth: false }); } catch (e) { err = e; }
   ok('TO2 a timed-out request is a network error: tried on the next address, then OFFLINE', err?.code === 'OFFLINE' && tries === 2, `${err?.code} ${tries}`);
+}
+
+// Sends that got no answer are counted here and told with the next request that carries the key
+{
+  const { api, missedAfter } = await import('../extension/api.js');
+  const kept = { token: 't', endpoints: ['http://127.0.0.1:8799'] }, real = globalThis.chrome, urls = [];
+  globalThis.chrome = { storage: { local: { get: async () => ({ ...kept }), set: async (p) => { Object.assign(kept, p); }, remove: async (k) => { for (const x of [k].flat()) delete kept[x]; } } } };
+  try {
+    let down = new TypeError('Failed to fetch');
+    globalThis.fetch = async (url) => { urls.push(String(url)); if (down) throw down; return new Response('{}', { status: 200 }); };
+    await api('POST', '/v1/ingest', { raw: 'x' }).catch(() => {});
+    ok('MS1 a send that got no answer counts once, however often it was tried', kept.missed === 'network.text.1' && urls.length > 1, kept.missed);
+    down = new DOMException('late', 'TimeoutError');
+    await api('POST', '/v1/ingest/file?x=1', new Blob(['a'])).catch(() => {});
+    ok('MS2 a file that ran out of time adds to it, and what went along is not lost', kept.missed === 'network.text.1,timeout.file.1', kept.missed);
+    await api('GET', '/v1/pull?after=0').catch(() => {});
+    ok('MS3 a read that fails is not a send', kept.missed === 'network.text.1,timeout.file.1', kept.missed);
+    down = null; urls.length = 0;
+    await api('GET', '/v1/plans', null, { auth: false });
+    ok('MS4 a request without the key tells nothing', urls[0].endsWith('/v1/plans') && !!kept.missed, urls[0]);
+    await api('GET', '/v1/pull?after=0'); await api('GET', '/v1/me');
+    ok('MS5 told once with the next request, in its address, then forgotten; no request of its own', urls.length === 3 && urls[1].endsWith('/v1/pull?after=0&missed=network.text.1,timeout.file.1') && urls[2].endsWith('/v1/me') && !('missed' in kept), JSON.stringify(urls));
+    ok('MS6 no network on this device is its own reason; the count has a ceiling', missedAfter('', '/v1/ingest', null, false) === 'offline.text.1' && missedAfter('network.text.100', '/v1/items/5/resend', new Error('x'), true) === 'network.text.100');
+  } finally { globalThis.chrome = real; }
+  const bg = readFileSync(new URL('../extension/background.js', import.meta.url), 'utf8');
+  // A right-click send that the browser cut off (RES-10): written down while it waits, sent by the next worker with the same `once`
+  const cut = bg.slice(bg.indexOf('// ── A send that was cut off'), bg.indexOf('/** A text or link, taken from a page'));
+  const mem = { token: 'dk', 'held:a': { what: 'a link', job: { kind: 'url', raw: 'https://a.example', once: 'w1' }, tabId: 7, at: Date.now() },
+    'held:b': { what: 'File · a.zip', job: null, at: Date.now() }, 'held:c': { what: 'old', job: { raw: 'old' }, at: Date.now() - 2 * 86_400_000 } };
+  const did = { sent: [], told: [] };
+  const local = { get: async () => ({ ...mem }), set: async (o) => Object.assign(mem, o), remove: async (ks) => { for (const k of [].concat(ks)) delete mem[k]; } };
+  await new Function('chrome', 'run', 'sendText', 'notify', 't', `${cut.replace(/\nresumeHeld\(\);/, '\nreturn resumeHeld();')}`)(
+    { storage: { local } }, async (plan, tab) => { did.sent.push([await plan().go(), tab]); }, (job) => job, (...x) => did.told.push(x), { failedTitle: 'failed', cutOff: (w) => `cut ${w}` });
+  await new Promise((r) => setTimeout(r, 0));
+  ok('RES10 a cut-off link goes now, once, to the page it came from', did.sent.length === 1 && did.sent[0][0].once === 'w1' && did.sent[0][1].id === 7, JSON.stringify(did.sent));
+  ok('RES10 a file, and a text from days ago, are said instead', did.told.map((x) => x[1]).join() === 'cut File · a.zip,cut old', JSON.stringify(did.told));
+  ok('RES10 nothing of them is kept, and nothing else is touched', Object.keys(mem).join() === 'token', Object.keys(mem).join());
+  const line = bg.split('\n').find((l) => l.includes('setUninstallURL')) ?? '';
+  ok('UN1 removing the extension opens the question page: version and language only', line.includes('?client=ext&left=1&v=') && line.includes('&lang=') && !/token|device_id|user_id/.test(line), line);
+}
+
+// Text over the limit says the limit (SND-17)
+{
+  const { errorText } = await import('../extension/payload.js');
+  const { t } = await import('../extension/i18n.js');
+  ok('SND17 text over the limit: the limit is in the sentence', /1 MB/.test(errorText('PAYLOAD_TOO_LARGE', { field: 'raw', limit: 1048576 }, 413, t)), errorText('PAYLOAD_TOO_LARGE', { field: 'raw', limit: 1048576 }, 413, t));
 }
 
 // A key that was replaced while a request was in flight is not wiped by that request's late rejection
@@ -365,11 +421,29 @@ eq('fileSize', [fileSize(11), fileSize(14 * 1024), fileSize(2.34 * 1048576)], ['
   eq('E30 what the browser doesn\'t offer is left out, not an error', browserFacts({}).slice(0, 4), ['', '', '', '']);
 }
 
+// E33 · what goes at the same time, what a pasted code can look like, a local file, how long a file may take
+{
+  const { codeIn } = await import('../extension/pairing.js');
+  let now = 0, most = 0;
+  const task = (v, ms, bad) => async () => { most = Math.max(most, ++now); await new Promise((r) => setTimeout(r, ms)); now--; if (bad) throw new Error(v); return v; };
+  eq('E33 results keep their places, whatever finishes first', (await pool([task('a', 30), task('b', 1), task('c', 10), task('d', 1)], 3)).map((r) => r.value), ['a', 'b', 'c', 'd']);
+  eq('E33 three at a time at most', most, 3);
+  const r = await pool([task('a', 20), task('b', 1, true), task('c', 20), task('d', 1), task('e', 1)], 3);
+  eq('E33 after a failure nothing new starts, and those on their way finish', r.map((x) => (!x ? '-' : x.error ? 'failed' : x.value)), ['a', 'failed', 'c', '-', '-']);
+  eq('E33 nothing to do', await pool([], 3), []);
+  eq('E33 what is left need not be the end of the batch', leftOver(groupsFor(3, 'abcdefgh'), ['a', 'b', 'c'], [1]), { id: 'abcdefgh', n: 3, places: [2], keys: ['b'] });
+  for (const [text, want] of [['k7q4m2', 'K7Q4M2'], [' K7Q 4M2\n', 'K7Q4M2'], ['k7q-4m2', 'K7Q4M2'], ['https://dropit.smart-kits.xyz/?pair=K7Q4M2', 'K7Q4M2'],
+    ['https://dropit.smart-kits.xyz/?a=1&pair=k7q4m2#x', 'K7Q4M2'], ['', ''], [null, ''], ['https://x.example/?pair=%E0%A4%A', '%E0%A4%A']]) eq(`E33 the code in ${JSON.stringify(text)}`, codeIn(text), want);
+  eq('E33 a file open in the browser is not sent as a link', intentOf({ page: { url: 'file:///Users/me/a.pdf', contentType: 'application/pdf' } }), { type: 'local' });
+  eq('E33 …but words typed over it are', intentOf({ text: 'hi', page: { url: 'file:///Users/me/a.pdf' } }).type, 'text');
+  ok('E33 100 MB may take well over an hour; nothing waits for ever', fileTimeout(100 << 20) > 3600e3 && fileTimeout(100 << 20) < 3 * 3600e3 && fileTimeout(0) === 60_000);
+}
+
 // E32 · joining says what it sends before either button, and the buttons say "Agree and …" (store policy: consent by a clear action)
 {
   for (const [lang, s] of Object.entries(STRINGS)) {
-    ok(`E32 ${lang}: the join note names the fingerprint and how long items stay`, /fingerprint|指纹/.test(s.consent) && /1 day|1 天/.test(s.consent), s.consent);
-    ok(`E32 ${lang}: both buttons ask for agreement`, /^(Agree|同意)/.test(s.html.claim) && /^(Agree|同意)/.test(s.html.create), `${s.html.claim} / ${s.html.create}`);
+    ok(`E32 ${lang}: the join note names the fingerprint and how long items stay`, /fingerprint|指纹/.test(s.consent) && / 7 days \(10 on Paid\)|保留 7 天（付费版 10 天）/.test(s.consent), s.consent);
+    ok(`E32 ${lang}: pressing Join is said to be agreeing, and the other button asks for it`, s.consent.includes(s.html.claim) && /agree|同意/.test(s.consent) && /^(Agree|同意)/.test(s.html.create), `${s.html.claim} / ${s.html.create}`);
     ok(`E32 ${lang}: a link to the privacy page`, !!s.privacyLink);
   }
   const { PRIVACY_URL } = await import('../extension/api.js').catch(() => ({}));
@@ -411,6 +485,7 @@ eq('fileSize', [fileSize(11), fileSize(14 * 1024), fileSize(2.34 * 1048576)], ['
     { device_id: 'phone', name: 'iPhone', last_seen_at: 500 },
     { device_id: 'obs', name: 'Obsidian', last_seen_at: 900 },
   ];
+  eq('E34 an AI app holds no slot, so it is never the one to go', slotPlan({ devices_used: 3, devices_limit: 3 }, [...devices, { device_id: 'gpt', name: 'ChatGPT', type: 'ai', last_seen_at: 1 }], 'me').others.map((d) => d.device_id), ['phone', 'obs']);
   eq('E34 room left → no pick', slotPlan({ devices_used: 2, devices_limit: 3 }, devices.slice(0, 2), 'me').pick, null);
   eq('E34 no limit (paid) → no pick', slotPlan({ devices_used: 9, devices_limit: null }, devices, 'me').pick, null);
   eq('E34 full → the one idle longest, never this browser', slotPlan({ devices_used: 3, devices_limit: 3 }, devices, 'me').pick?.device_id, 'phone');
@@ -875,6 +950,7 @@ eq('fileSize', [fileSize(11), fileSize(14 * 1024), fileSize(2.34 * 1048576)], ['
   eq('F2 a new device: 1/2 becomes 2/2, the rest of the account line is kept', withDeviceCount(acct, [{ device_id: 'a' }, { device_id: 'b' }]), { ...acct, devices_used: 2 });
   ok('F2 the same count: the same object back (nothing to write)', withDeviceCount(acct, [{ device_id: 'a' }]) === acct);
   eq('F2 a device removed', withDeviceCount({ ...acct, devices_used: 2 }, [{ device_id: 'a' }]).devices_used, 1);
+  ok('F2 an AI app is no device: not counted', withDeviceCount(acct, [{ device_id: 'a' }, { device_id: 'x', type: 'ai' }]) === acct);
   ok('F2 no account line or no list: left as it is', withDeviceCount(null, []) === null && withDeviceCount(acct, undefined) === acct);
   const t = STRINGS.en;
   eq('F2 what the header says', [t.planLine(t.plans.free, 1, 2), t.planLine(t.plans.free, 2, 2)], ['Free · 1/2 devices', 'Free · 2/2 devices']);
@@ -965,7 +1041,7 @@ eq('fileSize', [fileSize(11), fileSize(14 * 1024), fileSize(2.34 * 1048576)], ['
   const words = /storage|backup|cloud|存储|云盘|备份|不保存|doesn.t keep/i;
   for (const [lang, t] of Object.entries(STRINGS)) {
     const text = [...Object.values(t.errors), t.tooLarge('X'), t.tooLargeFree('X', 'Y'), t.rateDay('X'), t.quotaBytes, t.quotaBytesIn('X'), t.quotaItems, t.quotaItemsIn('X'),
-      t.rateDayDownloads('X'), t.recvGone, t.recvGoneKept(1, 10), ...['per_day', 'queue', 'space', 'file_size', 'devices', 'realtime', 'uploads', 'downloads', 'kept'].map(t.upgradeFor)].join('\n');
+      t.rateDayDownloads('X'), t.recvGone, t.recvGoneKept(1, 10), ...['per_day', 'queue', 'space', 'file_size', 'devices', 'realtime', 'uploads', 'downloads', 'kept', 'busy'].map(t.upgradeFor)].join('\n');
     ok(`G2 ${lang} no red-line words in the limit sentences`, !words.test(text));
   }
   eq('G2 en the real-time link says real-time delivery', STRINGS.en.upgradeFor('realtime'), 'Keep real-time delivery with Paid');
@@ -1072,6 +1148,14 @@ eq('fileSize', [fileSize(11), fileSize(14 * 1024), fileSize(2.34 * 1048576)], ['
   ok('A4 it is drawn from the account line the popup already has (drawPlan), no request of its own', /function drawPlan\(m\) \{[\s\S]*?accountTag\(m\)[\s\S]*?\$\('account'\)\.hidden = !tag;/.test(popup));
   ok('A5 the device rows write the suffix on the second line, before the last-active text, and not after the name', /className: 'mt', textContent: `\$\{deviceSuffix\(d\.device_id\)\} · \$\{activity\(/.test(popup) && !/nameWithSuffix|className: 'sfx'/.test(popup) && /className: 'tt', title: d\.name, textContent: d\.name \}/.test(popup));
   eq('A6 the wording', [STRINGS.en.accountLine('fc985852'), STRINGS.zh.accountLine('fc985852')], ['Account fc985852', '账号 fc985852']);
+}
+
+// ── A note beside what is sent ───────────────────────────────────────────────────────
+{
+  eq('N1 notes kept: newest first, each once, five of them, rubbish left out', [keepNotes(['a', 'b', 'c', 'd', 'e'], ' c '), keepNotes(['a', 'b', 'c', 'd', 'e'], 'f'), keepNotes('junk', ''), keepNotes([3, null, ' x '])], [['c', 'a', 'b', 'd', 'e'], ['f', 'a', 'b', 'c', 'd'], [], ['x']]);
+  eq('N2 received: what an AI made is marked, anything else is not', [R.entryOf({ seq: 1, kind: 'text', raw: 'x', meta: { agent: { re: 3 } } }, 1).ai, R.entryOf({ seq: 1, kind: 'text', raw: 'x', meta: { agent: {} } }, 1).ai, 'ai' in R.entryOf({ seq: 1, kind: 'text', raw: 'x', meta: {} }, 1)], [true, true, false]);
+  const all = ['api', 'background', 'popup', 'i18n', 'recent', 'receive'].map((f) => readFileSync(new URL(`../extension/${f}.js`, import.meta.url), 'utf8')).join('\n');
+  ok('N3 nothing is asked about what was already sent: no such request, state or answer is left', !/\/v1\/asks|askBook|noteHintAi/.test(all));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

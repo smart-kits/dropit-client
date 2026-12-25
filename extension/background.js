@@ -1,47 +1,122 @@
-import { store, sendText, sendFile, me, authLost, tooLarge, upgradeOffered } from './api.js';
+import { store, sendText, sendFile, me, authLost, newOnce, tooLarge, upgradeOffered, savedNotes, holdSeconds, FEEDBACK_URL } from './api.js';
 import { t } from './i18n.js';
-import { MENUS, fitMeta, pageMeta, fromMeta, fileNameOf, isPdf, upgradeLink } from './payload.js';
-import { readPage, readSelection, fetchStart, fetchChunk, fetchDrop, showToast } from './page.js';
+import { MENUS, NOTE_MAX, pageMeta, fromMeta, fileNameOf, isPdf, upgradeLink, nearLine, squash, clip } from './payload.js';
+import { readPage, readSelection, fetchStart, fetchChunk, fetchDrop, showToast, holdNote, holdWrite } from './page.js';
 
 const NAVY = '#1f4e9e';   // arrived
 const RED = '#c8102e';    // failed, or not set up
 const CHUNK = 4 << 20;    // bytes per message when bringing a file out of the page
 
+/**
+ * Keep this page awake while `fn` runs. The browser puts it to sleep after 30 quiet seconds, in the middle of a download or an upload too;
+ * any call to the browser counts as activity.
+ */
+async function awake(fn) {
+  const timer = setInterval(() => { chrome.runtime.getPlatformInfo().catch(() => {}); }, 20_000);
+  try { return await fn(); } finally { clearInterval(timer); }
+}
+
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.removeAll(() => {
     for (const { title, ...m } of MENUS) chrome.contextMenus.create({ ...m, title: t[title] });
   });
+  // Removing the extension opens a page with one question. It is told the version and the language, nothing about this browser or account
+  chrome.runtime.setUninstallURL(`${FEEDBACK_URL}?client=ext&left=1&v=${encodeURIComponent(chrome.runtime.getManifest().version)}&lang=${/^zh/i.test(chrome.i18n.getUILanguage()) ? 'zh' : 'en'}`);
   badge();
 });
 chrome.runtime.onStartup.addListener(badge);
 chrome.storage.onChanged.addListener((changes) => { if ('token' in changes) badge(); });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => run(() => fromMenu(info, tab), tab));
-chrome.commands.onCommand.addListener((command, tab) => {
-  if (command === 'drop-now') run(() => dropNow(tab), tab);
+chrome.commands.onCommand.addListener(async (command, tab) => {
+  // Pressed again while a send is waiting on this page: the note, from the keyboard
+  if (command === 'drop-now' && !(await inPage(tab, holdWrite))) run(() => dropNow(tab), tab);
 });
 
 chrome.runtime.onMessage.addListener((msg) => {
   // The popup sends on its own, then closes: the badge outlives it here
   if (msg?.type === 'flash') flash(msg.ok, msg.title);
   // The access window got permission for a site: fetch the file again, now as the extension
-  if (msg?.type === 'retry-file') run(() => fileFromHere(msg.job), msg.job.tabId ? { id: msg.job.tabId } : null);
+  if (msg?.type === 'retry-file') run(() => ({ go: () => fileFromHere(msg.job) }), msg.job.tabId ? { id: msg.job.tabId } : null);
 });
 
 /**
+ * The moment before a send goes, on the page it was taken from: time to write a note beside it. Left alone it goes by
+ * itself; a page that can't show it, or that is left meanwhile, sends at once.
+ */
+async function hold(tab, what) {
+  const [seconds, before] = await Promise.all([holdSeconds(), savedNotes().catch(() => [])]);
+  const end = await inPage(tab, holdNote, [what, seconds * 1000, before, {
+    title: t.holdTitle, add: t.noteAdd, beside: t.noteBeside(what), kept: t.noteKept, hint: t.noteHint, send: t.html.stamp, tooLong: t.noteTooLong(Math.floor(NOTE_MAX / 3)), max: NOTE_MAX }]);
+  if (end?.note) savedNotes(end.note).catch(() => {});
+  return end;
+}
+
+// ── A send that was cut off ──
+// The browser can stop this worker while a send waits or goes (a crash, an update, the browser closing). What is on its way is written
+// down first and taken off when it ends; what a new worker finds is from one that was stopped. A text or link goes now, with the same
+// `once`, so one that had already arrived is not sent twice. A file is not kept here: the person is told to send it again.
+const HELD = 'held:';
+async function keepHeld(p, tab) {
+  const key = `${HELD}${crypto.randomUUID()}`;
+  await chrome.storage.local.set({ [key]: { what: p.what, job: p.job ?? null, tabId: tab?.id ?? null, at: Date.now() } }).catch(() => {});
+  return () => chrome.storage.local.remove(key).catch(() => {});
+}
+async function resumeHeld() {
+  const left = Object.entries(await chrome.storage.local.get(null).catch(() => ({}))).filter(([k]) => k.startsWith(HELD));
+  if (!left.length) return;
+  await chrome.storage.local.remove(left.map(([k]) => k));
+  for (const [, { what, job, tabId, at }] of left) {
+    if (job && Date.now() - at < 86_400_000) run(() => ({ go: () => sendText(job) }), tabId ? { id: tabId } : null);
+    else notify(t.failedTitle, t.cutOff(what));
+  }
+}
+resumeHeld();
+
+/** A text or link, taken from a page: what goes, and what is written down until it has */
+function textPlan(what, item) {
+  const job = { ...item, taken: true, once: newOnce() };
+  return { what, job, go: (note) => sendText({ ...job, note }) };
+}
+
+/**
+ * One send. `plan` says what it is: { what, ready?, go(note, got) }. `what`: a few words for the moment before it goes (none: no such
+ * moment). `ready`: what can be fetched meanwhile, so that moment costs a file nothing.
+ *
  * Say how it went where the user is looking: a short note on the page (the toolbar badge alone was missed,
  * and can't be seen when the icon isn't pinned). Pages that can't show one (chrome://, the store) get a
  * system notification instead — for a success only when the badge can't be seen either.
  * Never pretend a send worked while offline.
  */
-async function run(fn, tab) {
+async function run(plan, tab) {
+  let slow, gone = null;
   try {
-    const res = await fn();
-    if (res?.pending || !res) return;          // waiting in the access window, or opened the join form
-    const title = res.deduped ? t.alreadySent(res.seq) : t.sent(res.seq);
+    const res = await awake(async () => {
+      const p = await plan();
+      if (!p) return null;                     // opened the join form
+      const ready = Promise.resolve(p.ready?.());
+      ready.catch(() => {});                   // said below, once the moment is over
+      if (p.what) gone = await keepHeld(p, tab);
+      const end = p.what ? await hold(tab, p.what) : null;
+      // Taking a while (a big file, a slow network): say that it is on its way, rather than nothing until the end
+      slow = setTimeout(() => {
+        chrome.action.setBadgeText({ text: '…' });
+        chrome.action.setBadgeBackgroundColor({ color: NAVY });
+        inPage(tab, showToast, [t.toastSent(t.sendingNow), false]);
+      }, 1500);
+      return p.go(end?.note ?? null, await ready);
+    });
+    clearTimeout(slow);
+    gone?.();
+    if (res?.pending || !res) return badge();  // waiting in the access window, or opened the join form
+    const near = nearLine(res.near, t);
+    const title = (res.deduped ? t.alreadySent(res.seq) : t.sent(res.seq)) + (near ? ` · ${near}` : '');
     flash(true, title);
-    if (!(await inPage(tab, showToast, [t.toastSent(title), false])) && !(await onToolbar())) notify('dropit', title);
+    // "Sent" is read at a glance; more than that is given the time to read it
+    if (!(await inPage(tab, showToast, [t.toastSent(title), false, null, near || res.deduped ? 1800 : 1200])) && !(await onToolbar())) notify('dropit', title);
   } catch (err) {
+    clearTimeout(slow);
+    gone?.();
     console.warn('dropit:', err);
     if (authLost(err)) return notify(t.revokedTitle, t.revoked);
     flash(false, err.message);
@@ -58,21 +133,26 @@ async function onToolbar() {
   try { return (await chrome.action.getUserSettings()).isOnToolbar !== false; } catch { return true; }
 }
 
+/** What is about to go, in a few words */
+const hostOf = (url) => { try { return new URL(url).host.replace(/^www\./, ''); } catch { return ''; } };
+const words = (text) => clip(squash(text), 80);
+
 async function fromMenu(info, tab) {
   if (!(await store.get()).token) return openSetup();
+  const link = (url) => textPlan(`${t.whatLink} · ${hostOf(url) || words(url)}`, { kind: 'url', raw: url });
   switch (info.menuItemId) {
     case 'selection': {
       const text = (await inPage(tab, readSelection, [], info.frameId)) || info.selectionText;
       return sendSelection(text, tab);
     }
-    case 'link': return sendText({ kind: 'url', raw: info.linkUrl });
-    case 'image-link': return sendText({ kind: 'url', raw: info.srcUrl });
+    case 'link': return link(info.linkUrl);
+    case 'image-link': return link(info.srcUrl);
     case 'link-file': return fileFromPage(info.linkUrl, tab, info.frameId);
     case 'image':
     case 'video':
     case 'audio':
       if (/^blob:/i.test(info.srcUrl) && info.mediaType !== 'image') throw new Error(t.noFile);
-      return fileFromPage(info.srcUrl, tab, info.frameId);
+      return fileFromPage(info.srcUrl, tab, info.frameId, info.menuItemId);
     default: return sendPage(tab);   // page, action-page
   }
 }
@@ -85,53 +165,61 @@ async function dropNow(tab) {
 }
 
 function sendSelection(text, tab) {
-  return sendText({ kind: 'text', raw: text, meta: fitMeta({ from: fromMeta(tab?.url, tab?.title) }) });
+  return textPlan(words(text), { kind: 'text', raw: text, meta: { from: fromMeta(tab?.url, tab?.title) } });
 }
 
 /** The page: address, title, and the description its author wrote. A PDF open in the viewer is sent as the file. */
 async function sendPage(tab) {
   if (!tab?.url) throw new Error(t.noPageUrl);
+  if (/^file:/i.test(tab.url)) throw new Error(t.localFile);
   const page = (await inPage(tab, readPage)) ?? { title: tab.title };
   if (isPdf(tab.url, page.contentType)) return sendPdf(tab);
-  return sendText({ kind: 'url', raw: tab.url, meta: fitMeta(pageMeta(page)) });
+  return textPlan(words(page.title || hostOf(tab.url) || tab.url), { kind: 'url', raw: tab.url, meta: pageMeta(page) });
 }
 
 /** The click (or shortcut) lent this tab's site to the extension, so it can fetch the PDF itself */
-async function sendPdf(tab) {
+function sendPdf(tab) {
   const job = { url: tab.url, from: null, tabId: tab.id, referrer: tab.url };
-  try {
-    return await fileFromHere(job);
-  } catch (err) {
-    if (err.code === 'FETCH_BLOCKED' && /^https?:/i.test(tab.url)) return withAccess(job);
-    throw err;
-  }
+  return {
+    what: words(fileNameOf(tab.url) || tab.title || hostOf(tab.url)),
+    ready: () => fetchHere(job).catch((err) => { if (err.code === 'FETCH_BLOCKED' && /^https?:/i.test(tab.url)) return null; throw err; }),
+    go: (note, got) => (got ? upload(got, { ...job, note }) : withAccess({ ...job, note })),
+  };
 }
 
 /**
  * A file the page shows or links to. First as the page (no permission needed); if the site won't
  * let the page read it, ask for access to that one site and fetch it as the extension.
  */
-async function fileFromPage(url, tab, frameId) {
+function fileFromPage(url, tab, frameId, kind = 'file') {
   const job = { url, from: fromMeta(tab?.url, tab?.title), tabId: tab?.id, referrer: tab?.url };
-  if (/^data:/i.test(url)) return fileFromHere(job);
-  const limit = (await me().catch(() => null))?.item_bytes_limit;
-  const got = await inPage(tab, fetchStart, [url, limit], frameId);
-  if (got?.id) {
-    try {
-      return await upload(await bringOut(tab, frameId, got), got, job);
-    } finally {
-      inPage(tab, fetchDrop, [got.id], frameId);
-    }
-  }
-  if (got?.error === 'large') throw await tooLarge(limit);
-  if (got?.error === 'http') throw new Error(t.hotlinked);
-  // Blocked for other sites (or the page can't run scripts): ask for this one site
-  if (!/^https?:/i.test(url)) throw new Error(t.fetchFailed);
-  return withAccess(job);
+  const what = [t.whatFile[kind], /^(data|blob):/i.test(url) ? '' : words(fileNameOf(url) || hostOf(url))].filter(Boolean).join(' · ');
+  if (/^data:/i.test(url)) return { what, ready: () => fetchHere(job), go: (note, got) => upload(got, { ...job, note }) };
+  const drop = (got) => { if (got?.id) inPage(tab, fetchDrop, [got.id], frameId); };
+  return {
+    what,
+    ready: async () => {
+      const limit = (await me().catch(() => null))?.item_bytes_limit;
+      const got = await inPage(tab, fetchStart, [url, limit], frameId);
+      if (got?.error === 'large') throw await tooLarge(limit);
+      if (got?.error === 'http') throw new Error(t.hotlinked);
+      return got;
+    },
+    go: async (note, got) => {
+      if (got?.id) {
+        try { return await upload({ ...got, blob: await bringOut(tab, frameId, got) }, { ...job, note }); } finally { drop(got); }
+      }
+      // Blocked for other sites (or the page can't run scripts): ask for this one site
+      if (!/^https?:/i.test(url)) throw new Error(t.fetchFailed);
+      return withAccess({ ...job, note });
+    },
+  };
 }
 
+const fileFromHere = async (job) => upload(await fetchHere(job), job);
+
 /** Fetch as the extension: data: addresses, and sites the user gave access to */
-async function fileFromHere(job) {
+async function fetchHere(job) {
   const limit = (await me().catch(() => null))?.item_bytes_limit;
   let res;
   try {
@@ -147,11 +235,11 @@ async function fileFromHere(job) {
   const blob = await res.blob();
   if (limit && blob.size > limit) throw await tooLarge(limit, blob.size);
   const type = (res.headers.get('content-type') || '').split(';')[0].trim();
-  return upload(blob, { type, disposition: res.headers.get('content-disposition') }, job);
+  return { blob, type, disposition: res.headers.get('content-disposition') };
 }
 
-function upload(blob, { type, disposition }, { url, from }) {
-  return sendFile(blob, { name: fileNameOf(url, disposition), mime: type || blob.type || 'application/octet-stream', from });
+function upload({ blob, type, disposition }, { url, from, note }) {
+  return sendFile(blob, { name: fileNameOf(url, disposition), mime: type || blob.type || 'application/octet-stream', from, taken: true, note });
 }
 
 /**

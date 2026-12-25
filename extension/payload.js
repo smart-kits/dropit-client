@@ -6,6 +6,11 @@
 
 // The service rejects metadata over 2 KB; stay a little under it.
 export const META_BUDGET = 2000;
+export const NOTE_MAX = 1000;           // bytes, as the service counts
+const NOTES_KEPT = 5;
+/** The notes to offer again: `add` first, each once, five of them */
+export const keepNotes = (kept, add) => [...new Set([add, ...(Array.isArray(kept) ? kept : [])]
+  .map((n) => (typeof n === 'string' ? n.trim() : '')).filter(Boolean))].slice(0, NOTES_KEPT);
 export const TITLE_MAX = 200;           // characters
 export const DESCRIPTION_MAX = 300;     // characters
 export const FROM_URL_MAX = 1024;       // bytes; a longer source address is left out, not cut
@@ -19,12 +24,34 @@ const isHttp = (url) => {
 };
 
 /**
- * The service addresses to try, in order: the ones that worked before, then the built-in ones.
- * A stored list used to be all that was tried, so a browser paired on an address that later went away
- * stayed offline until it was paired again.
+ * The service addresses to try, in order: the ones that worked before, then the built-in ones. A stored address counts only while it
+ * is still built in (or is this machine, for development): one the product has left may one day belong to someone else, and every
+ * request carries this browser's key.
  */
 export function endpointList(stored, defaults) {
-  return [...new Set([...(Array.isArray(stored) ? stored : []), ...defaults])];
+  const known = (e) => typeof e === 'string' && (defaults.includes(e) || /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?\/?$/.test(e));
+  return [...new Set([...(Array.isArray(stored) ? stored.filter(known) : []), ...defaults])];
+}
+
+/** The longest a file may take to go out: a minute, and the time its bytes need on a very slow line (16 KB a second). Past that it is stuck */
+export const fileTimeout = (size) => 60_000 + Math.ceil(size / 16);
+
+/**
+ * Run `tasks` (functions giving promises), at most `n` at a time, started in order. After one fails no new one starts; those on their
+ * way finish, so what the service already took is known.
+ * @returns {Promise<({ value: any } | { error: any } | undefined)[]>} by place; undefined: never started
+ */
+export async function pool(tasks, n) {
+  const out = new Array(tasks.length).fill(undefined);
+  let next = 0, stopped = false;
+  const lane = async () => {
+    while (!stopped && next < tasks.length) {
+      const k = next++;
+      try { out[k] = { value: await tasks[k]() }; } catch (error) { out[k] = { error }; stopped = true; }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(n, tasks.length) }, lane));
+  return out;
 }
 
 /** Control characters and runs of whitespace (newlines included) become one space — as the service does */
@@ -56,7 +83,7 @@ export function fromMeta(url, title) {
 
 /**
  * Make metadata fit the budget. Metadata never makes a send fail: the description gives way first,
- * then the titles, then the source; whatever is left is still valid.
+ * then the titles, then the source; whatever is left is still valid. What the person wrote (`note`, at most NOTE_MAX) always stays.
  * @returns {object|null}
  */
 export function fitMeta(input, limit = META_BUDGET) {
@@ -82,7 +109,7 @@ export function fitMeta(input, limit = META_BUDGET) {
   if (!fits() && meta.title) shrink(meta, 'title');
   if (!fits() && meta.from?.title) shrink(meta.from, 'title');
   if (!fits()) delete meta.from;
-  if (!fits()) for (const k of Object.keys(meta)) if (k !== 'group') delete meta[k];
+  if (!fits()) for (const k of Object.keys(meta)) if (!['group', 'note', 'ask'].includes(k)) delete meta[k];
   return Object.keys(meta).length ? meta : null;
 }
 
@@ -157,13 +184,13 @@ export function groupsFor(n, id = randomId()) {
 
 /**
  * A send that stopped part way leaves what did not go; sent again, those belong to the batch they were in: the same id, each in
- * the place it had, the count of the whole. `left(groups, k)` is what to remember when the item at place k failed (the ones before
- * it went); `keys` says which things are left (a file as itself, a text as its words), so a retry of something else is a new batch.
+ * the place it had, the count of the whole. `leftOver(groups, keys, rest)` is what to remember when the things at the places `rest` did
+ * not go (several go at once, so they need not be the last ones); `keys` says which things are left (a file as itself, a text as its words), so a retry of something else is a new batch.
  * `resumeGroups(left, keys)` → the markers for those things, or null when what is there now is not what was left.
  */
-export function leftOver(groups, keys, k) {
-  if (!groups[0] || k < 1 || k >= groups.length) return null;
-  return { id: groups[0].id, n: groups[0].n, places: groups.slice(k).map((g) => g.i), keys: keys.slice(k) };
+export function leftOver(groups, keys, rest) {
+  if (!groups[0] || !rest.length || rest.length >= groups.length) return null;
+  return { id: groups[0].id, n: groups[0].n, places: rest.map((k) => groups[k].i), keys: rest.map((k) => keys[k]) };
 }
 export function resumeGroups(left, keys) {
   if (!left || left.keys.length !== keys.length || !keys.every((x, k) => x === left.keys[k])) return null;
@@ -184,6 +211,7 @@ export function intentOf({ text = '', files = [], fromSelection = false, page = 
   const body = text.trim() ? text : '';
   if (files.length) return { type: 'batch', text: body, files, from: body && fromSelection ? fromMeta(page.url, page.title) : null };
   if (body) return { type: 'text', kind: kindOf(body), from: fromSelection ? fromMeta(page.url, page.title) : null };
+  if (/^file:/i.test(page.url ?? '')) return { type: 'local' };       // its address means nothing on another device, and a page can't be read from here
   return { type: page.url && isPdf(page.url, page.contentType) ? 'pdf' : 'page' };
 }
 
@@ -272,10 +300,12 @@ export function deviceFullHelp(data, paidDevices, t) {
 /** The sentence for an error answer from the service. Numbers come from the answer, never from here. */
 export function errorText(code, data = {}, status, t, now = Date.now()) {
   if (code === 'PAYLOAD_TOO_LARGE' && data.field === 'size' && data.limit) return t.tooLarge(mb(data.limit));
+  if (code === 'PAYLOAD_TOO_LARGE' && data.field === 'raw' && data.limit) return t.tooLargeText(mb(data.limit));
   if (code === 'RATE_LIMITED' && data.window === 'day') {
     // Today's uploads or downloads (their own daily limits) say so; today's sends have no field
     const back = clock(data.retry_after ?? 0, now);
-    return data.field === 'uploads' ? t.rateDayUploads(back) : data.field === 'downloads' ? t.rateDayDownloads(back) : t.rateDay(back);
+    return data.field === 'uploads' ? t.rateDayUploads(back) : data.field === 'downloads' ? t.rateDayDownloads(back)
+      : data.field === 'pairings' ? t.rateDayPairings(back) : t.rateDay(back);
   }
   if (code === 'RATE_LIMITED' && data.window === 'hour') return t.rateHour;
   if (code === 'SIGNUP_LIMITED' && Number.isFinite(data.retry_after) && Number.isFinite(data.limit)) return t.signupLimitedAt(clock(data.retry_after, now), data.limit);
@@ -283,8 +313,20 @@ export function errorText(code, data = {}, status, t, now = Date.now()) {
   const frees = Number.isFinite(data.frees_in) ? t.span(data.frees_in) : null;
   if (code === 'QUOTA_EXCEEDED' && data.field === 'items') return frees ? t.quotaItemsIn(frees) : t.quotaItems;
   if (code === 'QUOTA_EXCEEDED' && data.field === 'bytes') return frees ? t.quotaBytesIn(frees) : t.quotaBytes;
+  if (code === 'GLOBAL_CIRCUIT_OPEN' && data.scope === 'free') return t.freeFull;      // only what Free shares is used up
   if (code === 'DEVICE_REVOKED' && data.reason === 'replaced') return t.revokedReplaced;
   return t.errors[code] ?? t.httpFailed(status);
+}
+
+/**
+ * One line after a send, when a free account is close to its daily limit: how many are left, or that this was the last one, and when the
+ * count starts over. The service gives the numbers (`near`) only then; null the rest of the time.
+ */
+export function nearLine(near, tt, now = Date.now()) {
+  const { items_today: today, items_per_day: per, retry_after: wait } = near ?? {};
+  if (!Number.isFinite(today) || !(per > 0) || !Number.isFinite(wait)) return null;
+  const left = Math.max(0, per - today), time = clock(wait, now);
+  return left ? tt.nearLeft(left, time) : tt.nearNone(per, time);
 }
 
 /** A link the service gave, tagged with the limit it stands for (`why`): the one already in it is replaced */

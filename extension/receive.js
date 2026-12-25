@@ -27,7 +27,8 @@ const fresh = (e, now) => !!e && Number.isInteger(e.seq) && typeof e.at === 'num
 export const pullPath = (after, why, limit = PAGE_SIZE) => `/v1/pull?after=${Math.max(0, Math.trunc(after) || 0)}&limit=${limit}&why=${why}`;
 
 /**
- * One item from the service as a list entry: { seq, kind: 'text' | 'url' | 'file', label, host?, text?, mime?, bytes?, from, at, sent? } (`at` is when it was taken in, `sent` when the other device sent it: that is the time shown).
+ * One item from the service as a list entry: { seq, kind: 'text' | 'url' | 'file', label, host?, text?, mime?, bytes?, ai?, from, at, sent? } (`at` is when it was taken in, `sent` when the other device sent it: that is the time shown;
+ * `ai`: made by an AI).
  * A `url` that is not an http(s) address is just text (it can be copied, never opened). A file keeps no address: its
  * download link lasts minutes, so a fresh one is asked for when it is opened (`fileLinkFrom`). `label` may be empty for
  * a file with no name; the popup then says "Image" or "File".
@@ -37,7 +38,7 @@ export function entryOf(item, now = Date.now()) {
   const g = item.meta?.group;
   const group = g && typeof g.id === 'string' && g.id && g.id.length <= 64 && Number.isInteger(g.i) && Number.isInteger(g.n) && g.n >= 2 && g.n <= 50
     ? { id: g.id, i: g.i, n: g.n } : null;
-  const base = { seq: item.seq, from: typeof item.device_id === 'string' ? item.device_id : null, at: now, ...(Number.isFinite(item.created_at) ? { sent: item.created_at } : {}), ...(group ? { group } : {}) };
+  const base = { seq: item.seq, from: typeof item.device_id === 'string' ? item.device_id : null, at: now, ...(Number.isFinite(item.created_at) ? { sent: item.created_at } : {}), ...(group ? { group } : {}), ...(item.meta?.agent ? { ai: true } : {}) };
   if (['image', 'video', 'file'].includes(item.kind)) {
     const name = squash(item.meta?.filename);
     const mime = typeof item.meta?.mime === 'string' ? item.meta.mime.slice(0, 128) : '';

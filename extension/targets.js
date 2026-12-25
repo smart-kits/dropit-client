@@ -33,8 +33,9 @@ export const canChoose = (scope, list) => scope === 'full' && (list?.length ?? 0
  * header follows the list instead of waiting for the next hourly refresh of the account. Anything else in it is kept.
  */
 export function withDeviceCount(account, devices) {
-  if (!account || !Array.isArray(devices) || account.devices_used === devices.length) return account;
-  return { ...account, devices_used: devices.length };
+  if (!account || !Array.isArray(devices)) return account;
+  const used = devices.filter((d) => d.type !== 'ai').length;      // an AI app holds no slot
+  return account.devices_used === used ? account : { ...account, devices_used: used };
 }
 
 /**

@@ -1,13 +1,14 @@
-import { api, store, sendText, sendFile, me, authLost, forgetToken, serviceBase, tooLarge, readPlans, upgradeOffered, PRIVACY_URL, INSTALL_URL } from './api.js';
+import { api, store, sendText, sendFile, newOnce, warm, me, authLost, forgetToken, serviceBase, tooLarge, readPlans, upgradeOffered, PRIVACY_URL, INSTALL_URL, photoMode, readyToSend, savedNotes, holdSeconds, HOLD_CHOICES } from './api.js';
+import { applies } from './photo.js';
 import { deviceKey } from './device.js';
 import { withPow } from './pow.js';
 import { t, lang } from './i18n.js';
-import { deviceFullHelp, paymentsOff, fitMeta, pageMeta, intentOf, groupsFor, leftOver, resumeGroups, fileSize, fileNameOf, seqRange, FILES_MAX, safeLink, openableLink, upgradeLink, goneWall, squash, clip } from './payload.js';
+import { deviceFullHelp, paymentsOff, pageMeta, intentOf, NOTE_MAX, groupsFor, leftOver, resumeGroups, pool, fileSize, fileNameOf, seqRange, FILES_MAX, safeLink, openableLink, upgradeLink, nearLine, goneWall, squash, clip } from './payload.js';
 import { icon } from './icons.js';
 import { recentList, pruneRecent, RECENT_KEY } from './recent.js';
 import { refreshReceived, groupReceived, receivedList, pruneReceived, fileLinkFrom, ownIds, rememberOwn, RECEIVED_KEY, CURSOR_KEY, RECV_AT_KEY, OWN_IDS_KEY } from './receive.js';
 import { readPage, readSelection } from './page.js';
-import { scopeFromProbe, canAddDevices, canTurnOnReceiving, canReceive, receiveJoinBody, slotPlan, pairLink, newcomer, pairTick, clock, ago, POLL_EVERY } from './pairing.js';
+import { scopeFromProbe, canAddDevices, canTurnOnReceiving, canReceive, receiveJoinBody, slotPlan, pairLink, codeIn, newcomer, pairTick, clock, ago, POLL_EVERY } from './pairing.js';
 import { QR } from './qr.js';
 import { DEFAULT_KEY, usable, candidates, reconcile, toValue, shortTarget, destLine, deviceIcon, activity, canChoose, withDeviceCount, accountTag, deviceSuffix } from './targets.js';
 
@@ -35,7 +36,10 @@ $('issue').href = `https://dropit.smart-kits.xyz/feedback?client=ext&v=${encodeU
 
 // status: File → 'busy' | 'done' while a batch is going out
 // pick: where the next send goes when chosen in the panel — undefined = the default, null = every device, else ids
-const state = { text: '', files: [], fromSelection: false, page: {}, tab: null, busy: false, status: new Map(), pick: undefined, resume: null };
+const state = { text: '', files: [], fromSelection: false, page: {}, tab: null, busy: false, status: new Map(), pick: undefined, resume: null, once: new Map() };
+const AT_ONCE = 3;                               // files on their way at the same time, as in the other clients
+/** The number of the send of this thing (a file as itself, words as they are): tried again, it keeps the one it had */
+const onceFor = (key) => state.once.get(key) ?? state.once.set(key, newOnce()).get(key);
 
 // ── First run ───────────────────────────────────────────────────────────
 
@@ -113,7 +117,7 @@ $('create').onclick = guardSetup(async () => {
 $('code').onkeydown = (ev) => { if (ev.key === 'Enter' && !ev.isComposing) $('claim').click(); };
 $('code').oninput = () => setupFailed(null);
 $('claim').onclick = guardSetup(async () => {
-  const code = $('code').value.trim().toUpperCase();
+  const code = $('code').value = codeIn($('code').value);
   if (!code) return $('code').focus();
   await adopt(await api('POST', '/v1/pair/claim',
     { code, device_name: t.deviceName(navigator.platform), scope: 'full', ...await sameBrowser() }, { auth: false }), 'full');
@@ -175,6 +179,7 @@ function returned(message, err = null) {
   $('failed-why').textContent = message;
   $('retry').textContent = t.retry;
   $('retry').setAttribute('aria-label', t.retryLabel(title));
+  $('retry').hidden = err?.final === true;               // too many files, or one too large: the same again can't go; take some out and send
   // "Send to all this time" only where the cause is the chosen devices being gone from the account
   $('send-all').hidden = err?.code !== 'TARGET_UNAVAILABLE';
   $('send-all').textContent = t.sendAllOnce;
@@ -204,9 +209,29 @@ function explain() {
   const host = (() => { try { return new URL(state.page.url).hostname; } catch { return ''; } })();
   say(intent.type === 'batch' ? t.willBatch(state.files.length, !!intent.text)
     : intent.type === 'text' ? (intent.from ? t.willTextFrom(host) : t.willText)
+    : intent.type === 'local' ? t.willLocal
     : intent.type === 'pdf' ? t.willPdf(fileNameOf(state.page.url) ?? host)
     : state.page.url ? t.willPage(state.page.title || host || state.page.url) : '');
+  drawNote();
 }
+
+/** A note goes beside what is not the person's own typing: this page, its PDF, a selection */
+const takesNote = (intent) => (intent.type === 'page' && !!state.page.url) || intent.type === 'pdf' || (intent.type === 'text' && !!intent.from);
+const noteNow = (intent) => (takesNote(intent) && !$('note').hidden && $('note').value.trim()) || null;
+function drawNote(open = !$('note').hidden) {
+  const may = takesNote(intentOf(state));
+  $('note').hidden = !(may && open);
+  $('note-open').hidden = !may || open;
+  $('note-open').setAttribute('aria-expanded', String(open));
+}
+$('note-open').onclick = () => { drawNote(true); $('note').focus(); };
+$('note').placeholder = t.noteHint;
+$('note').setAttribute('aria-label', t.noteHint);
+$('note').oninput = () => returned(null);
+$('note').onkeydown = (ev) => {
+  if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229) { ev.preventDefault(); $('send-form').requestSubmit(); }
+  if (ev.key === 'Escape') { ev.preventDefault(); $('note').value = ''; drawNote(false); compose.focus(); }
+};
 
 function grow() {
   compose.style.height = 'auto';
@@ -273,6 +298,23 @@ function drawFiles() {
     li.append(mark, name, size, x);
     return li;
   }));
+  photoNote();
+}
+
+// Big photos are made smaller before they go, unless this browser was told to send them as they are (api.js photoMode). Said, with the
+// way to change it, only while there is such a photo to send
+async function photoNote() {
+  const note = $('photo-note');
+  const none = () => !state.files.some((f) => applies(f.type, f.name, f.size));
+  if (none()) { note.hidden = true; return; }
+  const originals = await photoMode() === 'original';
+  if (none()) return;                        // sent or taken out meanwhile
+  note.querySelector('span').textContent = originals ? t.photoOriginal : t.photoShrink;
+  const change = note.querySelector('button');
+  change.textContent = originals ? t.photoToShrink : t.photoToOriginal;
+  change.onclick = async () => { await photoMode(originals ? 'shrink' : 'original'); photoNote(); };
+  change.hidden = state.busy;
+  note.hidden = false;
 }
 
 // Pasted screenshots are all called image.png: let the service name them by time instead
@@ -285,21 +327,29 @@ $('send-form').onsubmit = async (ev) => {
   ev.preventDefault();
   if (state.busy) return;
   const intent = intentOf(state);
-  if (intent.type === 'page' && !state.page.url) return compose.focus();
+  if (intent.type === 'local' || (intent.type === 'page' && !state.page.url)) return compose.focus();
+  const note = noteNow(intent);
+  if (note && new TextEncoder().encode(note).length > NOTE_MAX) return returned(t.noteTooLong(Math.floor(NOTE_MAX / 3)));
   busy(true);
   returned(null);
   noteTarget('');
   say(t.sendingNow);
   const to = currentTo();
   try {
-    const out = await send(intent, to);
+    const out = await send(intent, to, note);
     if (out.pending) {                     // asking for a site in the small window, which sends from there
       busy(false);
       return say(t.grantOpened(out.host));
     }
     const { seqs, deduped } = out;
+    const near = nearLine(out.near, t);
     chrome.runtime.sendMessage({ type: 'flash', ok: true, title: deduped ? t.alreadySent(seqs[0]) : t.sent(seqs.at(-1)) }).catch(() => {});
     Object.assign(state, { text: '', files: [], fromSelection: false });
+    chrome.storage.session?.remove('draft').catch(() => {});
+    if (note) savedNotes(note).catch(() => {});
+    $('note').value = '';
+    drawNote(false);
+    state.once.clear();
     state.status.clear();
     compose.value = '';
     busy(false);
@@ -309,13 +359,15 @@ $('send-form').onsubmit = async (ev) => {
     drawTargets();
     drawRecent();
     sendFace('sent', deduped ? t.alreadySent(seqs[0]) : t.sent(seqs.at(-1)));
-    say(deduped ? `✓ ${t.alreadySent(seqs[0])}`
+    say((deduped ? `✓ ${t.alreadySent(seqs[0])}`
       : to !== undefined && targets.scope === 'full' ? t.sentTo(seqRange(seqs), shortTarget(to, targets.names, t))
-      : t.sentLine(seqRange(seqs), clockNow()), true);
+      : t.sentLine(seqRange(seqs), clockNow())) + (near ? `\n${near}` : ''), true);
     compose.focus();
   } catch (err) {
     busy(false);
     if (authLost(err)) return render(err.message);
+    // The popup closes as soon as something else is clicked: what did not go is there when it is opened again (this browser session only)
+    if (compose.value.trim()) chrome.storage.session?.set({ draft: compose.value }).catch(() => {});
     if (err.code === 'TARGET_UNAVAILABLE') {         // those devices are gone: the choice and the default are void
       state.pick = undefined;
       targets.def = usable((await store.get())[DEFAULT_KEY]);       // already put back to every device if it was the default
@@ -327,70 +379,77 @@ $('send-form').onsubmit = async (ev) => {
   }
 };
 
-async function send(intent, to) {
+async function send(intent, to, note) {
   if (intent.type === 'page') {
-    const res = await sendText({ kind: 'url', raw: state.page.url, meta: fitMeta(pageMeta(state.page)), to });
-    return { seqs: [res.seq], deduped: res.deduped };
+    const res = await sendText({ kind: 'url', raw: state.page.url, meta: pageMeta(state.page), to, once: onceFor(`${state.page.url}\n${note ?? ''}`), taken: true, note });
+    return { seqs: [res.seq], deduped: res.deduped, near: res.near };
   }
-  if (intent.type === 'pdf') return sendPdf(state.page.url, to);
+  if (intent.type === 'pdf') return sendPdf(state.page.url, to, note);
   if (intent.type === 'text') {
     const raw = intent.kind === 'url' ? state.text.trim() : state.text;
-    const res = await sendText({ kind: intent.kind, raw, meta: fitMeta(intent.from ? { from: intent.from } : null), to });
-    return { seqs: [res.seq], deduped: res.deduped };
+    const res = await sendText({ kind: intent.kind, raw, meta: intent.from ? { from: intent.from } : null, to, once: onceFor(`${state.text}\n${note ?? ''}`), taken: !!intent.from, note });
+    return { seqs: [res.seq], deduped: res.deduped, near: res.near };
   }
-  // Text and files as one batch, one after the other, with progress. Check everything before sending anything.
+  // Text and files as one batch, a few at a time, with progress. Check everything before sending anything.
   const limit = (await me().catch(() => null))?.item_bytes_limit;
-  const big = limit && state.files.find((f) => f.size > limit);
+  let big = null;
+  // A photo over the limit may fit once it is made smaller: so that is done before saying no (and is not done again when it goes)
+  for (const f of state.files) if (limit && f.size > limit && (await readyToSend(f, f.name)).size > limit) { big = f; break; }
   if (big) {
     const err = await tooLarge(limit, big.size);        // a free account that Paid would suit gets the way to upgrade with it
-    err.message = `${big.name}: ${err.message}`;
+    err.message = `${big.name}: ${err.message}`; err.final = true;
     throw err;
   }
   const items = [...(intent.text ? [{ text: intent.text }] : []), ...state.files.map((file) => ({ file }))];
-  if (state.files.length > FILES_MAX) throw new Error(t.batchTooLarge(FILES_MAX));
+  if (state.files.length > FILES_MAX) throw Object.assign(new Error(t.batchTooLarge(FILES_MAX)), { final: true });
   // Sent again after a failure part way, what is left stays in the batch it was in (the same id, the place each had)
   const keys = items.map((it) => it.file ?? it.text);
   const groups = resumeGroups(state.resume, keys) ?? groupsFor(items.length);
   state.resume = null;
-  const seqs = [];
-  for (const [k, it] of items.entries()) {
-    say(t.sendingOf(k + 1, items.length));
-    if (it.file) { state.status.set(it.file, 'busy'); drawFiles(); }
-    try {
-      let res;
-      if (it.text) {
-        const kind = intentOf({ text: it.text }).kind;
-        res = await sendText({ kind, raw: kind === 'url' ? it.text.trim() : it.text,
-          meta: fitMeta({ ...(intent.from ? { from: intent.from } : {}), ...(groups[k] ? { group: groups[k] } : {}) }), to });
-      } else {
-        res = await sendFile(it.file, { name: nameOf(it.file), mime: it.file.type, group: groups[k], to });
-        state.status.set(it.file, 'done');
-        drawFiles();
-      }
-      seqs.push(res.seq);
-    } catch (err) {
-      // What went through stays sent: take it out, so trying again doesn't send it twice
-      if (k > 0 && intent.text) { state.text = compose.value = ''; state.fromSelection = false; }
-      state.files = state.files.filter((f) => state.status.get(f) !== 'done');
-      state.status.clear();
-      state.resume = leftOver(groups, keys, k);
-      throw Object.assign(err, { done: k, total: items.length });
+  let went = 0;
+  say(t.sendingOf(1, items.length));
+  const results = await pool(items.map((it, k) => async () => {
+    const once = onceFor(keys[k]);
+    let res;
+    if (it.text) {
+      const kind = intentOf({ text: it.text }).kind;
+      res = await sendText({ kind, raw: kind === 'url' ? it.text.trim() : it.text,
+        meta: { ...(intent.from ? { from: intent.from } : {}), ...(groups[k] ? { group: groups[k] } : {}) }, to, once, taken: !!intent.from });
+    } else {
+      state.status.set(it.file, 'busy');
+      drawFiles();
+      res = await sendFile(it.file, { name: nameOf(it.file), mime: it.file.type, group: groups[k], to, once });
+      state.status.set(it.file, 'done');
+      drawFiles();
     }
+    went++;
+    say(t.sendingOf(Math.min(went + 1, items.length), items.length));
+    return res;
+  }), AT_ONCE);
+  const rest = results.flatMap((r, k) => (r && 'value' in r ? [] : [k]));
+  if (rest.length) {
+    // What went through stays sent: take it out, so trying again doesn't send it twice
+    if (intent.text && !rest.includes(0)) { state.text = compose.value = ''; state.fromSelection = false; }
+    state.files = state.files.filter((f) => state.status.get(f) !== 'done');
+    state.status.clear();
+    state.resume = leftOver(groups, keys, rest);
+    throw Object.assign(results.find((r) => r?.error).error, { done: went, total: items.length });
   }
-  return { seqs };
+  const nears = results.map((r) => r.value.near).filter(Boolean).sort((a, b) => a.items_today - b.items_today);      // they come back in any order
+  return { seqs: results.map((r) => r.value.seq), near: nears.at(-1) };
 }
 
 /**
  * The PDF this tab shows, as a file. Opening the popup lent this tab's site to the extension, which is
  * usually enough; a site that still refuses gets the one-site question in the small window.
  */
-async function sendPdf(url, to) {
+async function sendPdf(url, to, note) {
   const limit = (await me().catch(() => null))?.item_bytes_limit;
   let res;
   try {
     res = await fetch(url, { credentials: 'include' });
   } catch {
-    const job = { url, from: null, tabId: state.tab?.id };
+    const job = { url, from: null, tabId: state.tab?.id, note };
     await chrome.windows.create({ url: `grant.html?job=${encodeURIComponent(JSON.stringify(job))}`, type: 'popup', width: 420, height: 260, focused: true });
     return { pending: true, host: new URL(url).host };
   }
@@ -398,8 +457,8 @@ async function sendPdf(url, to) {
   if (limit && Number(res.headers.get('content-length') || 0) > limit) { res.body?.cancel(); throw await tooLarge(limit, Number(res.headers.get('content-length'))); }
   const blob = await res.blob();
   if (limit && blob.size > limit) throw await tooLarge(limit, blob.size);
-  const out = await sendFile(blob, { name: fileNameOf(url, res.headers.get('content-disposition')), mime: blob.type || 'application/pdf', to });
-  return { seqs: [out.seq], deduped: out.deduped };
+  const out = await sendFile(blob, { name: fileNameOf(url, res.headers.get('content-disposition')), mime: blob.type || 'application/pdf', to, taken: true, note });
+  return { seqs: [out.seq], deduped: out.deduped, near: out.near };
 }
 
 /**
@@ -468,6 +527,7 @@ async function drawRecent() {
     // Who it went to, short; an entry made before this was kept (or by a key that can't choose) shows its number instead
     const where = e.to === undefined ? '' : `→ ${shortTarget(e.to, targets.names, t)}`;
     body.append(title, Object.assign(document.createElement('p'), { className: 'mt', textContent: where ? `${where} · ${when(e.at)}` : `${when(e.at)} · #${e.seq}`, title: `#${e.seq}` }));
+    if (e.note) body.append(Object.assign(document.createElement('p'), { className: 'noted', textContent: e.note, title: e.note }));
     li.append(tile, body);
     if (e.text) {
       const copy = Object.assign(document.createElement('button'), { type: 'button', className: 'act', title: t.copy });
@@ -811,7 +871,7 @@ function receivedLetter(u) {
   const title = Object.assign(document.createElement('p'), { className: 'tt', textContent: label, title: label });
   const newest = u.members.reduce((a, m) => ((m.sent ?? m.at) > (a.sent ?? a.at) ? m : a), u.members[0]);
   const who = targets.names.get(newest.from);
-  const meta = [t.recvBatch(texts.length, files.length), who ? t.recvFrom(who) : '', when(newest.sent ?? newest.at)].filter(Boolean).join(' · ');
+  const meta = [u.members.some((m) => m.ai) ? 'AI' : '', t.recvBatch(texts.length, files.length), who ? t.recvFrom(who) : '', when(newest.sent ?? newest.at)].filter(Boolean).join(' · ');
   body.append(title, Object.assign(document.createElement('p'), { className: 'mt', textContent: meta }));
   li.append(tile, body);
   if (first?.text) {
@@ -853,7 +913,7 @@ function receivedRow(e) {
   title.textContent = label;
   title.title = label;
   const who = targets.names.get(e.from);
-  const meta = [e.kind === 'url' ? e.host : '', e.kind === 'file' && Number.isFinite(e.bytes) ? fileSize(e.bytes) : '', who ? t.recvFrom(who) : '', when(e.sent ?? e.at)].filter(Boolean).join(' · ');
+  const meta = [e.ai ? 'AI' : '', e.kind === 'url' ? e.host : '', e.kind === 'file' && Number.isFinite(e.bytes) ? fileSize(e.bytes) : '', who ? t.recvFrom(who) : '', when(e.sent ?? e.at)].filter(Boolean).join(' · ');
   body.append(title, Object.assign(document.createElement('p'), { className: 'mt', textContent: meta, title: `#${e.seq}` }));
   li.append(tile, body);
   if (e.kind === 'file') {
@@ -969,7 +1029,7 @@ $('rcode').oninput = () => { $('rcv-returned').hidden = true; };
 $('rcode').onkeydown = (ev) => { if (ev.key === 'Enter' && !ev.isComposing) $('rcv-go').click(); };
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !$('receive').hidden) { ev.preventDefault(); receiveClose(); } });
 $('rcv-go').onclick = async () => {
-  const code = $('rcode').value.trim().toUpperCase();
+  const code = $('rcode').value = codeIn($('rcode').value);
   if (!code) return $('rcode').focus();
   const button = $('rcv-go'), label = button.textContent;
   button.disabled = true;
@@ -1020,7 +1080,12 @@ document.addEventListener('keydown', (ev) => {
   const list = items(), at = list.indexOf(document.activeElement);
   list[(at + move + list.length) % list.length]?.focus();
 });
-menu.addEventListener('click', (ev) => { if (ev.target.closest('#theme') == null) menuClose(); });
+menu.addEventListener('click', (ev) => { if (ev.target.closest('#theme, #hold') == null) menuClose(); });
+
+// The moment before a right-click or shortcut send goes (background.js hold)
+const drawHold = async (set) => { $('hold').textContent = t.holdLine(await holdSeconds(set)); $('hold').title = t.holdHint; };
+drawHold().catch(() => {});
+$('hold').onclick = async () => drawHold(HOLD_CHOICES[(HOLD_CHOICES.indexOf(await holdSeconds()) + 1) % HOLD_CHOICES.length]);
 
 // Theme: follows the system until picked here; the pick is this browser's own
 const THEMES = ['auto', 'light', 'dark'];
@@ -1077,21 +1142,52 @@ async function offerAdding() {
 }
 
 $('add-device').onclick = () => showPairCode(null, false).catch((err) => pairFailed(err.message));
-$('pair-again').onclick = () => showPairCode(null, pairing.shown?.first ?? false).catch((err) => pairFailed(err.message));
-$('pair-close').onclick = async () => {
+$('pair-again').onclick = () => showPairCode(null, pairing.first ?? false).catch((err) => pairFailed(err.message));
+$('pair-close').onclick = pairClose;
+
+async function pairClose() {
   pairStop();
   await pairForget();
   $('pair').hidden = true;
   $('add-device').hidden = false;
+}
+
+// No second question: whoever used the code can read everything until this is pressed, and pairing again undoes a slip.
+// `revoke_codes`: a code made since is taken back too, so the device cannot come straight back in with one it saw.
+$('pair-remove').onclick = async () => {
+  const j = pairing.joined;
+  if (!j) return;
+  const btn = $('pair-remove');
+  btn.disabled = true;
+  $('pair-returned').hidden = true;
+  try {
+    await api('DELETE', `/v1/devices/${encodeURIComponent(j.device_id)}?revoke_codes=1`);
+  } catch (err) {
+    if (authLost(err)) return render(err.message);
+    if (err.code !== 'NOT_FOUND') {                  // already removed from another device: that is what was asked for
+      $('pair-returned').hidden = false;
+      $('pair-returned').querySelector('span').textContent = err.message;
+      return;
+    }
+  } finally {
+    btn.disabled = false;
+  }
+  await pairClose();
+  say(`✓ ${t.deviceRemoved(j.name)}`, true);
+  $('add-device').focus();
+  api('GET', '/v1/devices').then((r) => applyDevices(r.devices)).catch(() => {});
+  showPlan(true);
 };
 
 // The code being shown, and the countdown that also checks for the new device. The popup closes whenever the
 // browser loses focus (typing the code into Obsidian on this computer does that), so the code is also kept in
 // session storage — memory only, gone with the browser — and shown again on the next open while it is valid.
-const pairing = { timer: null, run: 0, checking: false, shown: null };
+const pairing = { timer: null, run: 0, checking: false, shown: null, first: false, joined: null };
+const JOINED_KEEP_MS = 10 * 60_000;              // how long after a join the popup still says who it was, when opened again
 const sessionStore = chrome.storage.session;
 
 async function pairForget() {
+  pairing.shown = null;
   await sessionStore?.remove('pairing').catch(() => {});
 }
 
@@ -1106,7 +1202,7 @@ function pairFailed(message) {
   $('pair').hidden = false;
   $('add-device').hidden = false;               // trying again is one click
   $('pair-title').textContent = t.pairTitle;
-  $('pair-body').hidden = $('pair-replace').hidden = $('pair-hint').hidden = $('pair-install').hidden = true;
+  $('pair-body').hidden = $('pair-replace').hidden = $('pair-hint').hidden = $('pair-install').hidden = $('pair-joined').hidden = true;
   const box = $('pair-returned');
   box.hidden = false;
   box.querySelector('span').textContent = message;
@@ -1126,7 +1222,7 @@ async function showPairCode(chosen, first) {
   $('pair').hidden = false;
   $('add-device').hidden = true;
   $('pair-title').textContent = first ? t.pairTitleFirst : t.pairTitle;
-  $('pair-body').hidden = $('pair-replace').hidden = $('pair-hint').hidden = $('pair-install').hidden = $('pair-returned').hidden = true;
+  $('pair-body').hidden = $('pair-replace').hidden = $('pair-hint').hidden = $('pair-install').hidden = $('pair-returned').hidden = $('pair-joined').hidden = true;
   $('pair-making-text').textContent = t.pairMaking;
   $('pair-making').hidden = false;
   clearTimeout(makingTimer);
@@ -1143,6 +1239,14 @@ async function makePairCode(chosen, first) {
   // The list and the account line were read when the popup opened. Taking them as they are saves a whole round trip
   // before the code is asked for; they are read again right after, so a change still shows
   const cfg = await store.get();
+  // The code on screen may have been used since the last look: say by whom, rather than draw a new one over it
+  const last = pairing.shown;
+  if (last) {
+    const now = (await api('GET', '/v1/devices')).devices;
+    applyDevices(now).catch(() => {});
+    const hit = newcomer(last.before, now);
+    if (hit) return pairJoined(hit, last);
+  }
   const known = !chosen && lastDevices && cfg.me?.data && Date.now() - lastDevices.at < KNOWN_FRESH_MS && Date.now() - cfg.me.at < KNOWN_FRESH_MS;
   const [account, devices] = known
     ? [cfg.me.data, lastDevices.devices]
@@ -1169,16 +1273,24 @@ async function pairResume() {
   if (pairing.timer || !sessionStore) return;
   const { pairing: p } = await sessionStore.get('pairing').catch(() => ({}));
   const { device_id } = await store.get();
-  if (!p || p.device_id !== device_id || p.expires_at <= Date.now()) return pairForget();
+  if (!p || p.device_id !== device_id || p.expires_at + JOINED_KEEP_MS <= Date.now()) return pairForget();
+  if (p.joined) return drawJoined(p.joined, p.gone);
+  if (p.expires_at <= Date.now()) {                // it ran out while the popup was closed: someone may have used it before that
+    const now = (await api('GET', '/v1/devices').catch(() => null))?.devices;
+    if (!now || pairing.timer || pairing.shown) return;        // offline: the next open looks again
+    const hit = newcomer(p.before, now);
+    return hit ? pairJoined(hit, p) : pairForget();
+  }
   drawPair(p);
   pairWatch(p, true);
 }
 
 function drawPair(p) {
   pairing.shown = p;
+  pairing.first = p.first;
   $('pair').hidden = false;
   $('add-device').hidden = true;
-  $('pair-returned').hidden = true;
+  $('pair-returned').hidden = $('pair-joined').hidden = true;
   $('pair-body').hidden = false;
   $('pair').classList.remove('expired');
   $('pair-title').textContent = p.first ? t.pairTitleFirst : t.pairTitle;
@@ -1196,6 +1308,7 @@ function drawPair(p) {
   $('pair-replace').hidden = !p.pick;
   if (p.pick) {
     $('pair-replace').querySelector('label').textContent = t.pairFull(p.limit);
+    $('pair-replace').querySelector('span').textContent = t.pairAi;
     const select = $('pair-pick');
     const locale = lang === 'zh' ? 'zh-CN' : 'en';
     select.replaceChildren(...p.others.map((d) => new Option(
@@ -1206,8 +1319,8 @@ function drawPair(p) {
 
 /**
  * Once a second: the countdown; every 4th second: the device list. A device it hasn't seen means the code was
- * used: the code goes away and the line under the box says which device joined. Stops when the code expires
- * (at most 75 checks) or the popup closes. `now`: check straight away (reopened: it may have joined meanwhile).
+ * used: the name of the device takes the code's place, with Remove beside it. Stops when the code expires
+ * (at most 75 checks, and one more as it does) or the popup closes. `now`: check straight away (reopened: it may have joined meanwhile).
  */
 function pairWatch(p, now) {
   pairStop();
@@ -1216,7 +1329,7 @@ function pairWatch(p, now) {
   const step = async () => {
     if (run !== pairing.run) return;
     const { left, expired, poll } = pairTick(Date.now(), p.expires_at, tick++);
-    if (expired) return pairExpired();
+    if (expired) return pairEnd(p, run);
     $('pair-left').textContent = t.pairLeft(clock(left));
     if (!poll || pairing.checking) return;
     pairing.checking = true;
@@ -1230,28 +1343,53 @@ function pairWatch(p, now) {
     }
     if (list && run === pairing.run) applyDevices(list).catch(() => {});      // the menu and the header follow the list as it changes
     const hit = list && run === pairing.run && newcomer(p.before, list);
-    if (hit) pairJoined(hit);
+    if (hit) pairJoined(hit, p);
   };
   pairing.timer = setInterval(step, 1000);
   step();
 }
 
-async function pairExpired() {
+/** The code ran out: one last look, for a device that joined in its final seconds */
+async function pairEnd(p, run) {
+  clearInterval(pairing.timer);
+  const list = (await api('GET', '/v1/devices').catch(() => null))?.devices;
+  if (run !== pairing.run) return;                  // closed, or a new code, meanwhile
+  const hit = list && newcomer(p.before, list);
+  if (hit) { applyDevices(list).catch(() => {}); return pairJoined(hit, p); }
+  return pairExpired(!!list);
+}
+
+async function pairExpired(looked) {
   pairStop();
-  await pairForget();
+  if (looked) await pairForget();        // could not look: the next open, or the next code, does
   $('pair').classList.add('expired');
   $('pair-hint').hidden = $('pair-left').hidden = $('pair-replace').hidden = $('pair-install').hidden = true;
   $('pair-expired').hidden = false;
   $('pair-expired').querySelector('span').textContent = t.pairExpired;
 }
 
-async function pairJoined({ joined, gone }) {
+/**
+ * Someone used the code. Usually the person's own device; if it is not, this is where they find out, so the name stays
+ * until it is closed (kept with the code's record: the popup closes whenever it loses focus).
+ */
+async function pairJoined({ joined, gone }, p) {
   pairStop();
-  await pairForget();
-  $('pair').hidden = true;
-  $('add-device').hidden = false;
-  say(`✓ ${gone ? t.deviceJoinedReplacing(joined.name, gone.name) : t.deviceJoined(joined.name)}`, true);
+  pairing.shown = null;
+  const who = { device_id: joined.device_id, name: joined.name };
+  await sessionStore?.set({ pairing: { device_id: p.device_id, expires_at: p.expires_at, joined: who, gone: gone ? { name: gone.name } : null } }).catch(() => {});
+  drawJoined(who, gone);
   showPlan(true);
+}
+
+function drawJoined(joined, gone) {
+  pairing.joined = joined;
+  $('pair').hidden = false;
+  $('add-device').hidden = false;                   // one more device is one click
+  $('pair').classList.remove('expired');
+  $('pair-body').hidden = $('pair-replace').hidden = $('pair-hint').hidden = $('pair-install').hidden = $('pair-returned').hidden = true;
+  $('pair-title').textContent = `✓ ${gone ? t.deviceJoinedReplacing(joined.name, gone.name) : t.deviceJoined(joined.name)}`;
+  $('pair-remove').setAttribute('aria-label', t.removeDevice(joined.name));
+  $('pair-joined').hidden = false;
 }
 
 // ── Opening ─────────────────────────────────────────────────────────────
@@ -1312,6 +1450,7 @@ async function render(message) {
     $('code').focus();
     return;
   }
+  warm();                                        // the connection to send over is made while the person looks at the popup
   showPlan();
   offerAdding();
   pruneRecent().then(drawRecent);                // what is over a week old is removed from storage as the list is opened

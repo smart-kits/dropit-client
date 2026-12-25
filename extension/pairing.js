@@ -37,10 +37,19 @@ export function receiveJoinBody({ code, name, deviceKey, token }) {
  * @returns {{ others: object[], pick: object|null }} pick is null when there is room
  */
 export function slotPlan(me, devices, selfId, chosen) {
-  const others = (devices ?? []).filter((d) => d.device_id !== selfId)
+  const others = (devices ?? []).filter((d) => d.device_id !== selfId && d.type !== 'ai')      // an AI app holds no slot
     .sort((a, b) => (a.last_seen_at ?? 0) - (b.last_seen_at ?? 0));
   const full = me?.devices_limit != null && me.devices_used >= me.devices_limit && others.length > 0;
   return { others, pick: full ? (others.find((d) => d.device_id === chosen) ?? others[0]) : null };
+}
+
+/** The code in what was typed or pasted: the code itself, however it is spaced or cased, or the link that holds it */
+export function codeIn(text) {
+  const s = String(text ?? '').trim();
+  const link = /[?&]pair=([^&#\s]+)/i.exec(s);
+  let code = link ? link[1] : s;
+  try { code = decodeURIComponent(code); } catch { /* as it is */ }
+  return code.replace(/[\s-]+/g, '').toUpperCase().slice(0, 32);
 }
 
 /** What the QR code holds: the service's own page with the code filled in, as the web inbox and Obsidian show it */

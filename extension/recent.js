@@ -12,7 +12,10 @@ export const COPY_MAX = 2000;     // text longer than this is listed, but not ke
  * `to` is who it went to: null for every device, else the device ids (never names; names are looked up when shown).
  * Never throws: a list that can't be written must not make a send look failed.
  */
-export async function remember(entry) {
+let writing = Promise.resolve();
+/** One at a time: files go out several at once, and two of these reading the list together would lose one of the entries */
+export const remember = (entry) => (writing = writing.then(() => write(entry)));
+async function write(entry) {
   try {
     const now = Date.now();
     const { [KEY]: old = [] } = await chrome.storage.local.get(KEY);

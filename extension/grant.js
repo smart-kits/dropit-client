@@ -14,8 +14,8 @@ $('allow').onclick = async () => {
   if (!/^https?:$/.test(url.protocol)) return window.close();
   const granted = await chrome.permissions.request({ origins: [`${url.protocol}//${url.host}/*`] });
   if (!granted) {
-    $('returned').hidden = false;
-    $('returned').querySelector('span').textContent = t.accessDenied;
+    $('refused').hidden = false;
+    $('refused').querySelector('span').textContent = t.accessDenied;
     return;
   }
   await chrome.runtime.sendMessage({ type: 'retry-file', job });

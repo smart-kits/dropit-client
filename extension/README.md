@@ -35,6 +35,7 @@ Click the dropit icon, or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>. It
   Edit it first if you like.
 - **Paste anything**: text, a link (sent as a link), a screenshot, files copied in Finder (<kbd>⌘</kbd><kbd>V</kbd>).
   Or the paperclip in the box (*Attach files*).
+- **Photos over 2 MB** are made smaller first; date, place and camera details are kept. The line under the box says so, with *Send originals* beside it.
 - **Several at once** — some text and up to 10 files — arrive together as one delivery.
 - <kbd>Shift</kbd>+<kbd>Enter</kbd> starts a new line. <kbd>Enter</kbd> that picks a word in an input method never sends.
 
@@ -47,7 +48,11 @@ text and links have a copy button, a link's title opens it. In a browser that cr
 forgotten after a week or when you sign out, and never sent anywhere. If a send comes back, a card with a pale red outline, the reason and a
 *Try again* button sits above it until you edit the box.
 
-The **sun icon** at the top right holds the rest: *Add a device*, *Send to by default* (see below), the theme (match system, light or dark), the source code,
+**Add a note** beside a page, a link, a picture or a selection as you send it: your other devices show it with the item. If a computer of yours processes
+what arrives with AI (`dropit watch --agent`, or AI processing in Obsidian), the note is also what your AI goes by. The result stays on that computer, or arrives
+as an ordinary item when you chose there to have it sent back; items made by an AI are marked *AI* under **Received**.
+
+The **sun icon** at the top right holds the rest: *Add a device*, *Send to by default* (see below), how long a send waits, the theme (match system, light or dark), the source code,
 reporting a problem, the privacy notice and signing out.
 
 ## Choose which devices a send goes to
@@ -140,6 +145,19 @@ Right-clicking the dropit icon in the toolbar offers *Send this page to dropit*.
 On a Mac <kbd>Alt</kbd> is <kbd>⌥</kbd>. Change them at `chrome://extensions/shortcuts` (Edge: `edge://extensions/shortcuts`).
 After updating from an older version Chrome sometimes leaves them blank — set them there once.
 
+## A moment to add a note
+
+A right-click or shortcut send waits two seconds before it goes. A strip at the top of the page says what is about to go; the page stays yours, and a
+video keeps playing. Left alone, it goes by itself.
+
+- **Add a note** (the speech bubble with a plus): write in the strip itself what it is about, or what your AI should do with it. The clock stops while
+  you write. The note goes with the item, in the same send, and shows on it on every device. The last notes you wrote are one click away.
+- **From the keyboard:** press the send shortcut again while the strip is there. <kbd>Enter</kbd> sends, <kbd>Esc</kbd> goes back.
+- **How long it waits:** the menu at the top right, 2, 3, 5 or 10 seconds.
+- In the popup, *Add a note* sits under the box when what goes is this page or a selection. The popup itself never waits.
+
+Pages that don't allow extensions (chrome://, the web store) can't show the strip, so there it goes at once.
+
 ## You always know whether it went
 
 - **After a right-click or a key** — a short note at the top of the page: *dropit · Sent #71*.
@@ -169,7 +187,7 @@ After updating from an older version Chrome sometimes leaves them blank — set 
    click **Load unpacked** and choose the folder. Pin the dropit icon to the toolbar if you like seeing the ✓.
 3. **Join your account.** Click the icon. On a device you already use, show a pairing code — in the web inbox
    under *Devices*, in Obsidian under *Settings → dropit*, or with `dropit code` in a terminal.
-   Type the 6 characters in the airmail-striped box and press *Agree and join*; case, spaces and `0`/`O` mix-ups don't matter.
+   Type the 6 characters in the airmail-striped box and press *Join*; case, spaces and `0`/`O` mix-ups don't matter.
    The three steps under the box (*Where to get the code*) say how to get one.
    Your very first device? Use *Agree and create a new account* next to *No account yet?* instead — the popup then shows a code
    for [your next device](#add-a-device) straight away.

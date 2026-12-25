@@ -18,6 +18,8 @@
       <button role="menuitem" id="defaults-open" class="has-value" type="button" hidden><span data-i18n="menuDefaults"></span><span class="val" id="defaults-val"></span></button>
       <!-- Only a browser that joined earlier with the send-only key (it cannot read anything yet) shows it -->
       <button role="menuitem" id="receive-open" type="button" hidden data-i18n="menuReceive"></button>
+      <!-- How long a right-click or shortcut send waits before it goes; pressing it goes through the choices -->
+      <button role="menuitem" id="hold" type="button"></button>
       <button role="menuitem" id="theme" type="button"></button>
       <!-- Not an action: this install's version and whether this browser can receive too -->
       <p class="menu-note" id="about"></p>
@@ -41,7 +43,7 @@
   <!-- The same airmail frame as the send box: this is the one thing to do here -->
   <div class="envelope join">
     <h1 data-i18n="setupTitle"></h1>
-    <input type="text" id="code" maxlength="10" autocomplete="off" spellcheck="false">
+    <input type="text" id="code" maxlength="300" autocomplete="off" spellcheck="false">
     <button class="primary" id="claim" data-i18n="claim"></button>
   </div>
   <section class="how" aria-labelledby="how-title">
@@ -80,7 +82,7 @@
   </div>
   <p class="df-sub rcv-warn" data-i18n="rcvWarn"></p>
   <div class="envelope join">
-    <input type="text" id="rcode" maxlength="10" autocomplete="off" spellcheck="false">
+    <input type="text" id="rcode" maxlength="300" autocomplete="off" spellcheck="false">
     <button class="primary" id="rcv-go" type="button" data-i18n="rcvGo"></button>
   </div>
   <div class="notice" id="rcv-returned" role="alert" hidden><b aria-hidden="true">!</b><span></span></div>
@@ -129,7 +131,11 @@
       </div>
     </div>
     <ul class="attached" id="attached" hidden></ul>
+    <p class="photo-note" id="photo-note" hidden><span></span> <button class="link" type="button"></button></p>
     <p class="will" id="will" aria-live="polite"></p>
+    <!-- Beside something that is not the person's own typing (this page, a selection): what they want to say about it, in the same send -->
+    <button class="note-open" id="note-open" type="button" aria-controls="note" aria-expanded="false" hidden><span data-icon="note"></span><span data-i18n="noteAdd"></span></button>
+    <textarea class="note" id="note" rows="2" enterkeyhint="send" autocomplete="off" hidden></textarea>
     <p class="will" id="tnote" aria-live="polite"></p>
   </form>
 
@@ -137,7 +143,7 @@
      Shown right after creating an account, since that is the one sensible next step. -->
 <section class="pair" id="pair" hidden>
   <div class="pair-head">
-    <h2 id="pair-title"></h2>
+    <h2 id="pair-title" aria-live="polite"></h2>
     <button class="link x" id="pair-close" type="button">×</button>
   </div>
   <p class="making" id="pair-making" role="status" hidden><span class="spin" aria-hidden="true"></span><span id="pair-making-text"></span></p>
@@ -149,9 +155,11 @@
       <p class="note" id="pair-expired" hidden><span></span> <button class="link" id="pair-again" type="button" data-i18n="newCode"></button></p>
     </div>
   </div>
+  <!-- The code was used: the title says by which device, and this takes it out again without a second question -->
+  <p class="note" id="pair-joined" hidden><span data-i18n="notYourDevice"></span> <button class="link" id="pair-remove" type="button" data-i18n="remove"></button></p>
   <p class="note" id="pair-hint"></p>
   <p class="note" id="pair-install"></p>
-  <p class="note replace" id="pair-replace" hidden><label for="pair-pick"></label><select id="pair-pick"></select></p>
+  <p class="note replace" id="pair-replace" hidden><label for="pair-pick"></label><select id="pair-pick"></select> <span></span></p>
   <div class="notice" id="pair-returned" role="alert" hidden><b aria-hidden="true">!</b><span></span></div>
 </section>
 
