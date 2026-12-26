@@ -32,6 +32,7 @@ import xyz.smart_kits.dropit.shared.Failure
 import xyz.smart_kits.dropit.shared.Frame
 import xyz.smart_kits.dropit.shared.HEARTBEAT_MS
 import xyz.smart_kits.dropit.shared.Message
+import xyz.smart_kits.dropit.shared.Net
 import xyz.smart_kits.dropit.shared.Next
 import xyz.smart_kits.dropit.shared.OfflineError
 import xyz.smart_kits.dropit.shared.Requests
@@ -44,7 +45,9 @@ import xyz.smart_kits.dropit.shared.msUntilUtcMidnight
 import xyz.smart_kits.dropit.shared.nextAfter
 import xyz.smart_kits.dropit.shared.renewAt
 import xyz.smart_kits.dropit.shared.reprobeOnNetworkChange
+import xyz.smart_kits.dropit.shared.then
 import xyz.smart_kits.dropit.shared.tookTicket
+import xyz.smart_kits.dropit.shared.waitForTry
 import xyz.smart_kits.dropit.shared.withJitter
 import xyz.smart_kits.dropit.shared.TICKETS_PER_DAY
 import java.util.concurrent.TimeUnit
@@ -77,11 +80,12 @@ internal fun Context.networkKind(): String {
  * Rules that keep it cheap (each ticket costs the service work, and the account has a daily count the other devices share):
  * - no network → no ticket (waits for one), a switch of network closes the old connection and connects on the new;
  * - at most [TICKETS_PER_DAY] tickets a day on this phone, counted in the app's own store;
- * - waits grow 1 s → 5 min after each failure, and only a connection that held a minute starts them over;
+ * - waits grow 1 s → 5 min after each failure, and only a connection that held a minute starts them over; a network that comes back or
+ *   changes ends such a wait at once (not one the service asked for);
  * - a refusal for the day (count used up, places taken, trial over) stops it until UTC midnight (not for the trial being over);
  * - the heartbeat is the text `ping` every minute (anything else sent closes the connection); nothing heard for 150 s means dead;
  * - after every (re)connect what was missed is pulled once.
- * Runs inside [ReceiveService], which keeps the process alive; not tried on a phone yet.
+ * Runs inside [ReceiveService], which keeps the process alive.
  */
 class Live(
     private val context: Context,
@@ -92,8 +96,7 @@ class Live(
     private var scope: CoroutineScope? = null
     private var loop: Job? = null
 
-    /** The network in use, as the system last said: the id changes when the phone changes network */
-    private data class Net(val up: Boolean, val id: Long, val kind: String)
+    /** The network in use, as the system last said */
     private val net = MutableStateFlow(Net(context.online(), 0, context.networkKind()))
     private var callback: ConnectivityManager.NetworkCallback? = null
     private val watching = Registrations<ConnectivityManager.NetworkCallback>()
@@ -146,8 +149,11 @@ class Live(
                     caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
                     else -> "other"
                 }
-                val next = Net(caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET), network.networkHandle, kind)
                 val before = net.value
+                val next = before.then(Net(
+                    up = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET), id = network.networkHandle, kind = kind,
+                    validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+                ))
                 net.value = next
                 // Another network: the old connection is dead whatever it looks like; and a new kind of network may let push through
                 if (before.id != 0L && before.up && next.up && before.id != next.id) {
@@ -158,7 +164,7 @@ class Live(
 
             override fun onLost(network: Network) {
                 if (net.value.id == network.networkHandle) {
-                    net.value = Net(false, 0, "other")
+                    net.value = net.value.then(Net(false, 0, "other"))
                     closing?.complete(Closed(0, null, Why.NETWORK))
                 }
             }
@@ -182,6 +188,7 @@ class Live(
                 receiving.liveStatus(connected = false, retryAtMs = null)
                 net.first { it.up }
             }
+            val tried = net.value       // a change from here on ends the wait after a failure
             val now = System.currentTimeMillis()
             if (!canTakeTicket(store.ticketLedger, now)) {
                 rest(Message("ticketsDay"), msUntilUtcMidnight(now) + (Random.nextDouble() * 600_000).toLong())
@@ -208,7 +215,7 @@ class Live(
                 failures++
                 val wait = withJitter(xyz.smart_kits.dropit.shared.reconnectDelayMs(failures), Random.nextDouble())
                 receiving.liveStatus(false, System.currentTimeMillis() + wait)
-                delay(wait)
+                if (waitForTry(net, tried, wait)) failures = 0
                 continue
             }
             store.ticketLedger = tookTicket(store.ticketLedger, now)
@@ -232,7 +239,7 @@ class Live(
                     failures = failedInARow(failures, closed.heldMs)
                     val wait = nextAfterDrop(failures)
                     receiving.liveStatus(false, System.currentTimeMillis() + wait)
-                    delay(wait)
+                    if (waitForTry(net, tried, wait)) failures = 0
                 }
             }
         }

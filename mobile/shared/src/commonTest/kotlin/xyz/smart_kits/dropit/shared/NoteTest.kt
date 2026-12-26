@@ -14,7 +14,7 @@ class NoteTest {
         assertEquals(NOTES_KEPT, (1..9).fold(emptyList<String>()) { l, n -> rememberNote(l, "$n") }.size)
     }
 
-    @Test fun `nothing written is no note and a long one is refused, counted in bytes`() {
+    @Test fun `nothing written is no note and a long one is refused counted in bytes`() {
         assertNull(noteToSend(null))
         assertNull(noteToSend(" \n"))
         assertEquals("a\nb", noteToSend(" a\r\nb "))
@@ -22,7 +22,7 @@ class NoteTest {
         assertNull(noteToSend("字".repeat(400)))
     }
 
-    @Test fun `the note goes once, in the same send, with the first item`() {
+    @Test fun `the note goes once in the same send with the first item`() {
         val shared = planBatch("https://a.com/p", listOf(FileInfo("a.png", "image/png", 9)), shared = true, note = "  list the steps ")
         assertEquals(ASK_NONE, (shared.items[0] as Item.Text).meta?.ask)
         assertEquals("list the steps", (shared.items[0] as Item.Text).meta?.note)

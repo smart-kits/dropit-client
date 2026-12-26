@@ -76,11 +76,11 @@ class ApiTest {
         assertEquals("/v1/ingest/file?source=android&name=a.png", Requests.ingestFile("a.png", "image/png", null, null, to = emptyList()).target)
     }
 
-    @Test fun `a send carries its own number, so a second try of it is not a second file`() {
+    @Test fun `a send carries its own number so a second try of it is not a second file`() {
         assertEquals("/v1/ingest/file?source=android&name=a.png&once=j1-0", Requests.ingestFile("a.png", "image/png", null, null, once = "j1-0").target)
     }
 
-    @Test fun `the sum of a file goes in a header, beside the note, and only when there is one`() {
+    @Test fun `the sum of a file goes in a header beside the note and only when there is one`() {
         assertEquals(listOf("x-dropit-sum" to "lZXJ35AHUUjrBoYDZd8zWA"), Requests.ingestFile("a.png", "image/png", null, null, sum = "lZXJ35AHUUjrBoYDZd8zWA").headers)
         assertEquals(listOf("x-dropit-note", "x-dropit-sum"), Requests.ingestFile("a.png", "image/png", null, null, note = "hi", sum = "lZXJ35AHUUjrBoYDZd8zWA").headers.map { it.first })
         assertEquals(emptyList(), Requests.ingestFile("a.png", "image/png", null, null).headers)

@@ -4,6 +4,8 @@
     <string name="bg_channel">Real-time delivery</string>
     <string name="bg_channel_desc">A quiet line that shows while dropit keeps a connection open to hear about new items</string>
     <string name="bg_receiving">dropit is receiving</string>
+    <string name="bg_retrying">Can’t connect right now, retrying</string>
+    <string name="bg_paused">Real-time delivery is paused and resumes by itself</string>
 
     <string name="tile_latest">Get latest</string>
     <string name="tile_latest_copied">Copied</string>

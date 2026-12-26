@@ -4,6 +4,8 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import xyz.smart_kits.dropit.receive.ReceiveStatus
 import xyz.smart_kits.dropit.receive.batteryLimited
+import xyz.smart_kits.dropit.receive.line
+import xyz.smart_kits.dropit.shared.LiveLine
 import xyz.smart_kits.dropit.shared.Message
 import xyz.smart_kits.dropit.ui.TileAsk
 import xyz.smart_kits.dropit.ui.TileRow
@@ -30,6 +32,14 @@ class BackgroundWorkTest {
         assertEquals(TileRow.ADDED, tileRowState(added = true, sdk = 34, lastAsk = TileAsk.UNAVAILABLE))
         assertEquals(TileRow.MANUAL, tileRowState(added = false, sdk = 32, lastAsk = null))
         assertEquals(TileRow.ADDED, tileRowState(added = true, sdk = 29, lastAsk = null))
+    }
+
+    @Test fun `A-8 what the connection's notice says in each state`() {
+        assertEquals(LiveLine.RECEIVING, ReceiveStatus.Connection(connected = true).line())
+        assertEquals(LiveLine.RETRYING, ReceiveStatus.Connection(connected = false, retryAtMs = 5).line())
+        assertEquals(LiveLine.RETRYING, ReceiveStatus.Connection(connected = false).line())
+        assertEquals(LiveLine.PAUSED, ReceiveStatus.Refused(Message("ticketsDay")).line())
+        assertEquals(null, ReceiveStatus.Unknown.line())
     }
 
     @Test fun `A-7 a connection is warned about only when it is on a connection and the battery setting is not unrestricted`() {

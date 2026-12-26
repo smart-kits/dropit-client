@@ -1,5 +1,12 @@
 package xyz.smart_kits.dropit.shared
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.Test
@@ -10,6 +17,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Receiving with the app closed: the connection's rules, and the small decisions around it (F-7, F-8) */
+@OptIn(ExperimentalCoroutinesApi::class)
 class BackgroundTest {
     private fun err(status: Int, code: String, vararg data: Pair<String, Any>) =
         ApiError(status, code, JsonObject(data.associate { (k, v) -> k to (if (v is Number) JsonPrimitive(v) else JsonPrimitive(v.toString())) }))
@@ -153,5 +161,47 @@ class BackgroundTest {
         assertEquals(LatestAction.OpenApp, latestAction(listOf(old, letter(files = listOf(file()), at = 7))))
         assertEquals(LatestAction.None, latestAction(listOf(mine)))
         assertEquals(LatestAction.None, latestAction(emptyList()))
+    }
+
+    private val wifi = Net(up = true, id = 7, kind = "wifi", validated = true)
+
+    @Test fun `U-C10 what counts as a network worth trying at once`() {
+        fun better(a: Net, b: Net) = a.then(b).turn != a.turn
+        assertTrue(better(Net(false, 0, "other"), wifi))                            // there was none
+        assertTrue(better(wifi, wifi.copy(id = 8)))                                 // another one: a VPN went off, Wi-Fi to mobile data
+        assertTrue(better(wifi.copy(validated = false), wifi))                      // the same one reaches the internet again
+        assertFalse(better(wifi, wifi))
+        assertFalse(better(wifi, wifi.copy(validated = false)))                     // worse
+        assertFalse(better(wifi, Net(false, 0, "other")))                           // gone
+        assertFalse(better(Net(true, 0, "wifi"), wifi))                             // the system's first word is not a change
+        assertEquals(2, wifi.then(Net(false, 0, "other")).then(wifi).then(wifi.copy(id = 8)).turn)
+    }
+
+    @Test fun `U-C11 a network that comes back ends the wait at once and nothing else does`() = runTest {
+        val net = MutableStateFlow(wifi)
+        val cut = async { waitForTry(net, wifi, 300_000) }
+        delay(100_000); net.value = net.value.then(wifi.copy(validated = false))
+        delay(1_000); assertTrue(cut.isActive)
+        net.value = net.value.then(Net(false, 0, "other")); delay(1_000); assertTrue(cut.isActive)
+        net.value = net.value.then(wifi.copy(id = 8))
+        assertTrue(cut.await()); assertEquals(102_000L, currentTime)
+        val from = net.value                                                        // no change: the whole wait
+        assertFalse(waitForTry(net, from, 300_000)); assertEquals(402_000L, currentTime)
+        net.value = net.value.then(wifi)                                            // changed while the try was still on its way: no wait at all
+        assertTrue(waitForTry(net, from, 300_000)); assertEquals(402_000L, currentTime)
+    }
+
+    @Test fun `U-C12 the notice says there is no connection only after a while and says it is back at once`() = runTest {
+        val state = MutableStateFlow(LiveLine.RETRYING)                             // starting: not connected yet
+        val shown = mutableListOf<Pair<Long, LiveLine>>()
+        val job = launch { state.settled(60_000).collect { shown += currentTime to it } }
+        delay(5_000); state.value = LiveLine.RECEIVING
+        delay(5_000); state.value = LiveLine.RETRYING                               // a short gap: not a word
+        delay(30_000); state.value = LiveLine.RECEIVING
+        delay(10_000); state.value = LiveLine.RETRYING                              // at 50 s, and it lasts
+        delay(100_000); state.value = LiveLine.RECEIVING
+        delay(10_000); state.value = LiveLine.PAUSED
+        delay(1_000); job.cancel()
+        assertEquals(listOf(5_000L to LiveLine.RECEIVING, 110_000L to LiveLine.RETRYING, 150_000L to LiveLine.RECEIVING, 160_000L to LiveLine.PAUSED), shown)
     }
 }

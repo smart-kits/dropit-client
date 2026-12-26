@@ -190,7 +190,7 @@ class ClientTest {
         assertEquals("network.text.100", missedAfter("network.text.100", "/v1/items/5/resend", null))
     }
 
-    @Test fun `a file that stops short is a failure, not a file`() = runTest {
+    @Test fun `a file that stops short is a failure not a file`() = runTest {
         val engine = MockEngine { _ -> respond(ByteArray(1000), HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, "5000")) }
         val end = runCatching { DropitClient(HttpClient(engine), Store(), listOf("https://a.example")).download("https://a.example/f", {}) { _, _ -> } }
         assertTrue(end.exceptionOrNull() is kotlinx.io.IOException, end.toString())

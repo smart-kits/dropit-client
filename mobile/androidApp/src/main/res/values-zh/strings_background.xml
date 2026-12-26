@@ -3,6 +3,8 @@
     <string name="bg_channel">实时送达</string>
     <string name="bg_channel_desc">dropit 保持连接、等新内容时，通知栏里的一行安静提示</string>
     <string name="bg_receiving">dropit 正在接收</string>
+    <string name="bg_retrying">暂时无法连接，正在重试</string>
+    <string name="bg_paused">实时送达已暂停，会自动恢复</string>
 
     <string name="tile_latest">取最新</string>
     <string name="tile_latest_copied">已复制</string>

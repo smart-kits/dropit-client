@@ -1,5 +1,13 @@
 package xyz.smart_kits.dropit.shared
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
@@ -90,6 +98,40 @@ fun nextAfter(nowMs: Long, dice: Double, attempt: Int, end: String? = null, refu
 
 /** When the next ticket is taken for the sake of the new UTC day: a moment after midnight, spread over [RENEW_WINDOW_MS] */
 fun renewAt(nowMs: Long, dice: Double): Long = nowMs + msUntilUtcMidnight(nowMs) + (RENEW_WINDOW_MS * dice.coerceIn(0.0, 1.0)).toLong()
+
+/**
+ * The network in use, as the system last said. [id] changes when the phone changes network (a VPN going on or off is one too);
+ * [validated]: the system has reached the internet through it. [turn] counts the times things got better: see [then].
+ */
+data class Net(val up: Boolean, val id: Long, val kind: String, val validated: Boolean = false, val turn: Int = 0)
+
+/**
+ * [next] after this one, with [Net.turn] one higher when it is a reason to try at once: a network where there was none, another
+ * network, or the same one reaching the internet again. (An [Net.id] of 0 with a network up is "not told yet", not another network.)
+ */
+fun Net.then(next: Net): Net {
+    val better = next.up && (!up || (id != 0L && id != next.id) || (next.validated && !validated && id == next.id))
+    return next.copy(turn = if (better) turn + 1 else turn)
+}
+
+/**
+ * Wait [ms] before the next try, or less: a network that got better since the failed try began ([tried]) ends the wait at once. Without
+ * this a phone whose network came back would sit out the rest of a wait of up to five minutes. True when it was cut short.
+ */
+suspend fun waitForTry(net: StateFlow<Net>, tried: Net, ms: Long): Boolean =
+    withTimeoutOrNull(ms) { net.first { it.up && it.turn != tried.turn } } != null
+
+/** What the quiet notice of the connection says */
+enum class LiveLine { RECEIVING, RETRYING, PAUSED }
+
+/** Without a connection for this long, the notice says so; a shorter gap (a switch of network, a dropped connection) is not worth a word */
+const val LINE_AFTER_MS = 60_000L
+
+/** The lines to show, in turn: [LiveLine.RETRYING] only once it has lasted [afterMs], the others at once, and never the same one twice */
+@OptIn(ExperimentalCoroutinesApi::class)
+fun Flow<LiveLine>.settled(afterMs: Long = LINE_AFTER_MS): Flow<LiveLine> = distinctUntilChanged()
+    .transformLatest { if (it == LiveLine.RETRYING) delay(afterMs); emit(it) }
+    .distinctUntilChanged()
 
 /** What to do when there is no push address (asked for, and none came) */
 enum class NoAddress {

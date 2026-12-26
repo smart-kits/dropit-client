@@ -13,18 +13,32 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.launch
 import xyz.smart_kits.dropit.R
 import xyz.smart_kits.dropit.app
+import xyz.smart_kits.dropit.shared.LiveLine
 import xyz.smart_kits.dropit.shared.ServiceNext
 import xyz.smart_kits.dropit.shared.liveServiceNext
+import xyz.smart_kits.dropit.shared.settled
 import xyz.smart_kits.dropit.ui.MainActivity
 
 /**
  * Holds the connection that tells this phone something arrived (see [Live]) when system push does not get through. It exists only
  * while background receiving is on and has settled on a connection; switching receiving off, or push working after all, ends it.
- * Its notice is the quietest the system allows: no icon in the status bar, no sound, no content, no buttons.
+ * Its notice is the quietest the system allows: no icon in the status bar, no sound, no content, no buttons. It says what the
+ * connection is really doing: a phone without one for a while must not read "receiving".
  */
 class ReceiveService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var lines: Job? = null
+    private var line = LiveLine.RECEIVING
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -36,10 +50,18 @@ class ReceiveService : Service() {
             return START_NOT_STICKY
         }
         app.receiving.live.start()
+        if (lines == null) lines = scope.launch {
+            app.receiving.status.mapNotNull { it.line() }.settled().collect { now ->
+                if (now == line) return@collect
+                line = now
+                getSystemService(NotificationManager::class.java).notify(ID, note())
+            }
+        }
         return START_STICKY
     }
 
     override fun onDestroy() {
+        scope.cancel()
         app.receiving.live.stop()
         super.onDestroy()
     }
@@ -62,13 +84,23 @@ class ReceiveService : Service() {
                 setShowBadge(false)
             },
         )
+        val note = note()
+        if (Build.VERSION.SDK_INT >= 34) startForeground(ID, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        else startForeground(ID, note)
+    }
+
+    private fun note(): Notification {
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val note: Notification = NotificationCompat.Builder(this, CHANNEL)
+        return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_tile)
-            .setContentTitle(getString(R.string.bg_receiving))
+            .setContentTitle(getString(when (line) {
+                LiveLine.RECEIVING -> R.string.bg_receiving
+                LiveLine.RETRYING -> R.string.bg_retrying
+                LiveLine.PAUSED -> R.string.bg_paused
+            }))
             .setContentIntent(open)
             .setOngoing(true)
             .setSilent(true)
@@ -78,8 +110,6 @@ class ReceiveService : Service() {
             .setVisibility(NotificationCompat.VISIBILITY_SECRET)
             .setCategory(Notification.CATEGORY_SERVICE)
             .build()
-        if (Build.VERSION.SDK_INT >= 34) startForeground(ID, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        else startForeground(ID, note)
     }
 
     companion object {

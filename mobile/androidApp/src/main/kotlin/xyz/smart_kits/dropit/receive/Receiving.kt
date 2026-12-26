@@ -35,6 +35,7 @@ import xyz.smart_kits.dropit.shared.probeOfError
 import xyz.smart_kits.dropit.shared.pullAll
 import xyz.smart_kits.dropit.shared.whenNoAddress
 import xyz.smart_kits.dropit.shared.realtimeRefusal
+import xyz.smart_kits.dropit.shared.LiveLine
 import xyz.smart_kits.dropit.shared.Message
 import kotlin.coroutines.resume
 
@@ -67,6 +68,13 @@ sealed interface ReceiveStatus {
  * without battery limits ([unrestricted] = `App.runsInBackground`). Locking the screen can then cut the connection off.
  */
 fun ReceiveStatus.batteryLimited(unrestricted: Boolean): Boolean = this is ReceiveStatus.Connection && !unrestricted
+
+/** What the connection's notice says in this state; null: nothing about the connection, the notice stays as it is */
+internal fun ReceiveStatus.line(): LiveLine? = when (this) {
+    is ReceiveStatus.Connection -> if (connected) LiveLine.RECEIVING else LiveLine.RETRYING
+    is ReceiveStatus.Refused -> LiveLine.PAUSED
+    else -> null
+}
 
 private const val TOKEN_WAIT_MS = 10_000L      // how long to wait for the push address
 private const val CONFIRM_WAIT_MS = 4_000L        // how long the pull that only says "it arrived" may take
