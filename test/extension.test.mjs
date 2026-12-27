@@ -337,6 +337,21 @@ eq('fileSize', [fileSize(11), fileSize(14 * 1024), fileSize(2.34 * 1048576)], ['
   ok('TO2 a timed-out request is a network error: tried on the next address, then OFFLINE', err?.code === 'OFFLINE' && tries === 2, `${err?.code} ${tries}`);
 }
 
+// A pasted picture has no name of its own: the service calls it after the time, which is this computer's, not the service's
+{
+  const { sendFile } = await import('../extension/api.js');
+  const kept = { token: 't', endpoints: ['http://127.0.0.1:8799'] }, real = globalThis.chrome, urls = [];
+  globalThis.chrome = { storage: { local: { get: async () => ({ ...kept }), set: async (p) => { Object.assign(kept, p); }, remove: async () => {} } } };
+  try {
+    globalThis.fetch = async (url) => { urls.push(new URL(String(url))); return new Response('{"seq":1,"deduped":true}', { status: 200 }); };
+    await sendFile(new Blob(['abc'], { type: 'image/gif' }));
+    await sendFile(new Blob(['abc'], { type: 'image/gif' }), { name: 'cat.gif' });
+    const [a, b] = urls.filter((u) => u.pathname === '/v1/ingest/file').map((u) => u.searchParams), d = new Date();
+    ok('NM1 a file without a name tells the local date and time', /^\d{4}-\d\d-\d\d \d\d\.\d\d$/.test(a.get('at')) && Number(a.get('at').slice(8, 10)) === d.getDate() && Number(a.get('at').slice(11, 13)) === d.getHours(), a.get('at'));
+    ok('NM2 one with a name keeps it and tells no time', b.get('name') === 'cat.gif' && !b.has('at'), String(b));
+  } finally { globalThis.chrome = real; }
+}
+
 // Sends that got no answer are counted here and told with the next request that carries the key
 {
   const { api, missedAfter } = await import('../extension/api.js');

@@ -196,6 +196,9 @@ export async function photoMode(set) {
 /** The bytes that go for this file: a big photo made smaller, anything else as it is (photo.js) */
 export const readyToSend = async (blob, name, mime) => (await photoMode() === 'original' ? blob : smaller(blob, name, mime || blob.type));
 
+/** This computer's own date and time, 2026-10-04 15.30: the service cannot know them, and a file without a name is called after them */
+const localMinute = (d = new Date()) => { const two = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}.${two(d.getMinutes())}`; };
+
 /** One file in one request. The service names it by time and type when there is no `name`. The note goes in a header: addresses end up in logs. */
 export async function sendFile(blob, { name, mime, from, group, to, once = newOnce(), taken = false, note = null } = {}) {
   const body = await readyToSend(blob, name, mime);
@@ -203,7 +206,7 @@ export async function sendFile(blob, { name, mime, from, group, to, once = newOn
   const headers = { ...(note ? { 'x-dropit-note': encodeURIComponent(note) } : {}), ...(sum ? { 'x-dropit-sum': sum } : {}) };
   const { res, used, record } = await toward(to, (ids) => {
     const q = new URLSearchParams({ source: SOURCE, once, ...(taken ? { ask: 'none' } : {}) });
-    if (name) q.set('name', name);
+    if (name) q.set('name', name); else q.set('at', localMinute());
     if (from?.url) {
       q.set('from_url', from.url);
       if (from.title) q.set('from_title', from.title);
