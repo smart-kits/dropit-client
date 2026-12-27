@@ -1,14 +1,16 @@
-# dropit for Chrome
+# dropit 浏览器扩展（Chrome、Edge）
 
 [English](./README.md) · **简体中文**
 
-**浏览器里正在看的东西，一下就到你的其他设备上。**
-一个页面、一段话、一张图、一份 PDF、一张截图：几秒后它就在 Obsidian 里、手机上、任何一个浏览器里等你。
-支持 Chrome 和 Edge。
+**浏览器里正在看的内容，一步投递到你的所有设备。**
+一个页面、一段文字、一张图、一份 PDF、一张截图：几秒后就在手机、Obsidian、思源笔记、其他电脑或任何浏览器里。
+投递时附加一句说明，还可以由你自己的 AI 接着处理。
 
-![在浏览器里：视频页面、视频或声音文件本身、选中的文字、链接、图片、链接指向的文件、打开的 PDF，或粘贴的截图加文件 —— 再选哪些设备收；同样的动作发进 Obsidian；以及手机上分享来的东西，在弹窗里等着。](../media/extension-tour.webp)
+**[Chrome 应用商店](https://chromewebstore.google.com/detail/lfmnddendhgpgleplebbkkhipjiohpba) · [Edge 加载项](https://microsoftedge.microsoft.com/addons/detail/immpgljphljljmffjmigdeolmkokcnhj)**
 
-<sub>画面内容：<i>Big Buck Bunny</i> © Blender Foundation / Blender Institute（CC BY 3.0）· NASA「Image of the Day」与「Star Trails」（NASA/Anil Menon）· 《Attention Is All You Need》，Vaswani 等，arXiv:1706.03762。其余页面和文件是为演示自制的。</sub>
+![按回车把网页发到手机；选中的段落附上一句话，进入 Obsidian；右键把图片发到思源、把正在播放的视频发到手机、把链接指向的文件发到文件夹；粘贴的截图只发给一台设备；手机发来的内容在弹窗里；针对打开的 PDF 提问，由电脑上的 AI 回答。](../media/extension-tour.webp)
+
+<sub>画面内容：Wikivoyage 的 Sintra 页面（CC BY-SA）· Pitamakan 湖的照片（美国冰川国家公园，公共领域）· 空间站拍摄的星轨（NASA/Anil Menon）。其余页面和文件是为演示自制的。</sub>
 
 ## 一下就到
 
@@ -53,7 +55,7 @@ AI 也按这条说明处理。结果保存在那台电脑上；在那里选择�
 在**创建账号或用配对码加入的浏览器**里，账号里有了两台或更多台能接收的其他设备之后，输入框右边的按钮块下面多出一条浅色的去向区，写着这次投给谁（「→ 全部」「→ Mac、Pixel」「→ 3 台」）。
 不动它，就是投给你所有的设备，和以前一样。要选：
 
-- **只这一次**：点去向区，出现一个清单「投给哪些设备」，已按你的默认勾好。取消不要的，再点底部的整行大按钮 —— 只有它才会发出。
+- **只这一次**：点去向区，出现一个清单「投给哪些设备」，已按你的默认勾好。取消不要的（或把指针移到某一行，点「仅此设备」就只留那一台），再点底部的整行大按钮 —— 只有它才会发出。
   发完回到默认。不点它就关掉清单，什么都没变。至少保留 1 台。
 - **每一次**：右上菜单 ›「默认投给」，勾选即保存。右键菜单和快捷键投递也按这个默认。
 - **只存在这个浏览器上。** 全勾上存的是「全部」，以后新加的设备会自动并入；只勾一部分，存的就是这几台。
@@ -112,7 +114,7 @@ AI 也按这条说明处理。结果保存在那台电脑上；在那里选择�
 | 页面直接播放的视频或音频文件 | 投这个视频 / 投这段音频 · 投这个页面 |
 | 其他任何地方 | 投这个页面 |
 
-在工具栏的 dropit 图标上右键，有「把这个页面投进 dropit」。
+在工具栏的 dropit 图标上右键，有「投递这个页面到 dropit」。
 
 ## 两个快捷键
 
@@ -138,7 +140,7 @@ Mac 上 <kbd>Alt</kbd> 就是 <kbd>⌥</kbd>。在 `chrome://extensions/shortcut
 ## 投没投到，一眼就知道
 
 - **右键或快捷键投完** —— 页面顶部弹一条小提示：「dropit · 已投递 #71」。
-  没投成就是红框「dropit · 退回：……」，写明原因，停 5 秒。
+  没有投成时显示红框「dropit · 投递失败：……」，写明原因，停 5 秒。
 - **在弹窗里** —— 框下显示「✓ 已投递 #71」；没投成是一张淡红描边的卡片，写明原因并带「重试」按钮，你写的内容原样留着。
 - **图标上** —— 短暂亮蓝色 ✓ 或红色 ✗；这个浏览器还没加入账号时，一直亮着红色 **!**。
 - **断网绝不会显示成功。** 路上连接被断（代理不稳、Wi-Fi 时好时坏），会先再试两次，才算失败。
@@ -156,18 +158,19 @@ Mac 上 <kbd>Alt</kbd> 就是 <kbd>⌥</kbd>。在 `chrome://extensions/shortcut
 
 ## 一分钟装好
 
-1. **拿到它。** 还没上架 Chrome 应用商店：在 [dropit.smart-kits.xyz](https://dropit.smart-kits.xyz) 下载后解压，
-   或者 `git clone https://github.com/smart-kits/dropit-client.git`，用里面的 `extension/` 文件夹。
-2. **装上它。** 打开 `chrome://extensions`（Edge：`edge://extensions`），打开**开发者模式**，
-   点**加载已解压的扩展程序**，选这个文件夹。想看到 ✓ 的话，把 dropit 图标固定到工具栏。
+1. **安装。** 从 [Chrome 应用商店](https://chromewebstore.google.com/detail/lfmnddendhgpgleplebbkkhipjiohpba) 或 [Edge 加载项](https://microsoftedge.microsoft.com/addons/detail/immpgljphljljmffjmigdeolmkokcnhj) 安装，之后会自动更新。
+   想看到 ✓ 的话，把 dropit 图标固定到工具栏。
+2. **商店打不开？** 在 [dropit.smart-kits.xyz](https://dropit.smart-kits.xyz) 下载安装包并解压，
+   或者 `git clone https://github.com/smart-kits/dropit-client.git`，用里面的 `extension/` 文件夹。然后打开 `chrome://extensions`
+   （Edge：`edge://extensions`），打开**开发者模式**，点**加载已解压的扩展程序**，选择这个文件夹。
 3. **加入你的账号。** 点图标。在一台已经在用的设备上调出配对码 —— 网页收件箱的「设备」页、
    Obsidian 的「设置 → dropit」、或者终端里 `dropit code`。
-   把这 6 位填进邮戳条纹框里，点「加入」；大小写、空格、`0` 和 `O` 搞混都没关系。
+   把这 6 位填进信封框里，点「加入」；大小写、空格、`0` 和 `O` 搞混都没关系。
    框下面的三步（「怎么拿配对码」）说明了码从哪来。
    这是你的第一台设备？点「还没有账号？」旁边的「同意并创建新账号」—— 弹窗随即给出配对码，[把下一台设备加进来](#加一台设备)。
    如果这个网络今天已经建了很多账号，创建时可能要多等几秒（显示「正在准备账号…」），不会再让你去别处建。
 
-**更新：** 把新版本解压到同一个文件夹覆盖，再在 `chrome://extensions` 点「重新加载」。
+**手动安装的，这样更新：** 把新版本解压到同一个文件夹覆盖，再在 `chrome://extensions` 点「重新加载」。
 文件夹不变，扩展就还是同一个 —— 不用重新加入。
 
 ## 它能读什么、什么时候读

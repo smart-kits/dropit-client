@@ -2,7 +2,15 @@
 
 [English](./README.md) · **简体中文**
 
-在电脑上的 AI 应用里直接使用手机发来的内容：手机发一张截图，对 AI 说「看一下我刚发的」；处理完，让它把结果发回手机。它是 [dropit](https://github.com/smart-kits/dropit-client) 的一部分，dropit 在你自己的设备之间传递内容。
+**手机上的内容，直接进入和 AI 的对话；AI 做好的结果，直接发到手机。**
+
+从手机投递一张截图，对 AI 说「看一下我刚发的」，不用数据线，也不用邮箱中转或到处找文件。处理完成后，让它把结果发到手机。支持 Claude Code、Claude 桌面版、Codex、ChatGPT 桌面版和 Antigravity。
+
+它是 [dropit](https://github.com/smart-kits/dropit-client) 的一部分：一次投递，所有设备都收到。免费使用，不需要邮箱或手机号。
+
+![手机、浏览器、Obsidian、思源、终端和 AI 应用使用同一个账号：照片和视频到达所有设备；一句话带着来源网页，只发给一台设备；文件进入文件夹；命令跑完后通知手机；文件附上要求，由你自己的 AI 处理；关着的设备打开后自动补齐。](https://raw.githubusercontent.com/smart-kits/dropit-client/main/media/overview-tour.webp)
+
+<sub>手机界面是画的，其余画面以及所有发出和收到的内容都是真实的。画面内容：Wikivoyage 的 Alfama 页面（CC BY-SA），地图数据 © OpenStreetMap 贡献者 · Pitamakan 湖的照片（美国冰川国家公园，公共领域）· 空间站拍摄的星轨（NASA/Anil Menon）。其余页面和文件是为演示自制的。</sub>
 
 ## 可以这样说
 

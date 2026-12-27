@@ -2,28 +2,36 @@
 
 **English** · [简体中文](./README.zh-CN.md)
 
-**Send it on one device. It's waiting on all the others.**
+**Send once, get it on every device.**
 
-Your devices don't need the same network, and the other one doesn't have to be on.
-A link from your phone, a paragraph from your browser, a file from your terminal: one move drops it in,
-and a few seconds later it's in Obsidian, in a folder on your computer, or in any browser.
-No chat to scroll, no "send to" to pick — just your own devices.
+![Phones, a browser, Obsidian, SiYuan, a terminal and an AI app on one account: photos and a video reach all of them; a sentence goes to one device with the page it came from; files land in a folder; a command tells the phone when it is done; a file with a request is handled by your own AI; and a device that was closed catches up when it opens.](./media/overview-tour.webp)
 
-Items are kept for 7 days after they're sent (10 days on a paid plan): dropit delivers, it doesn't store.
+<sub>The phone screens are drawn; everything else, and all that is sent and received, is real. Shown: the Alfama page of Wikivoyage (CC BY-SA), map data © OpenStreetMap contributors · a photograph of Pitamakan Lake (Glacier National Park Service, public domain) · star trails from the Space Station (NASA/Anil Menon). Other pages and files are made for the demo.</sub>
 
-This repository holds the open-source clients. The Obsidian plugin has its own:
-[smart-kits/dropit-obsidian](https://github.com/smart-kits/dropit-obsidian).
+A link from your phone, a paragraph from your browser, a file from your terminal: one move, and seconds later it is in your notes,
+in a folder on your computer, on your phone, or in any browser. And if you like, **your own AI takes it from there.**
+
+- **You stay where you are.** Share sheet, right-click, keyboard shortcut, one line in a terminal. No app to switch to.
+- **Nothing to set up between devices.** No cable, no shared Wi-Fi, and the other device can be off: it catches up when it is back.
+- **Nothing to choose.** It goes to all your devices. Pick only some, or add a note, when you want to.
+- **Your own AI does the work.** Send a PDF with "list the dates in this", and Claude Code, Codex or Antigravity on your computer does it.
+- **You see that it arrived.** Every send says so, or says why not.
+- **No name, email or phone number.** Free, open-source clients, content deleted when its time is up: after 7 days, or 10 on a paid plan.
+
+This repository holds most of the clients. Two have their own:
+[dropit-obsidian](https://github.com/smart-kits/dropit-obsidian) and [dropit-siyuan](https://github.com/smart-kits/dropit-siyuan).
 
 ## On every device you own
 
 | On | Use | At its best | Guide |
 |---|---|---|---|
 | **iPhone · iPad** | The **dropit** shortcut | *Share* → **dropit** from any app — photos, videos, files, links, text. Bound to Back Tap, a double-tap on the back of the phone sends the clipboard | [shortcuts/](./shortcuts/) |
-| **Android** | The dropit app (the APK on the website or in Releases) | *Share* → **dropit** sends without opening the app; a notification when something arrives (it needs Google Play services) | [mobile/](./mobile/) |
-| **Chrome · Edge** | The extension | Click the icon and <kbd>Enter</kbd> sends the page with its title; <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> sends the selection; right-click an image to send the file; paste a screenshot | [extension/](./extension/) |
+| **Android** | The dropit app (the APK on the website or in Releases) | *Share* → **dropit** sends without leaving the app you are in, with room for a note; a notification when something arrives | [mobile/](./mobile/) |
+| **Chrome · Edge** | The extension ([Chrome Web Store](https://chromewebstore.google.com/detail/lfmnddendhgpgleplebbkkhipjiohpba) · [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/immpgljphljljmffjmigdeolmkokcnhj)) | Click the icon and <kbd>Enter</kbd> sends the page with its title; <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> sends the selection; right-click an image to send the file; paste a screenshot | [extension/](./extension/) |
 | **Obsidian** (desktop, mobile) | The plugin | Everything you send arrives as a note — titled, images embedded, sources linked; right-click to send notes and files out | [dropit-obsidian](https://github.com/smart-kits/dropit-obsidian) |
+| **SiYuan** (desktop, mobile, Docker) | The plugin | Everything you send arrives as a document; blocks, documents and pictures go out from their menu | [dropit-siyuan](https://github.com/smart-kits/dropit-siyuan) |
 | **Terminal** (macOS, Linux) | `dropit` | `pbpaste \| dropit send`, `dropit send -f report.pdf`; `dropit watch` fills a folder; Raycast, Alfred and the Services menu on top | [cli/](./cli/) |
-| **Raycast** (macOS) | The extension | Send the clipboard, the selection or a few files with a hotkey; see what your other devices sent | [raycast/](./raycast/) |
+| **Raycast** (macOS) | The extension (not in the Raycast Store yet) | Send the clipboard, the selection or a few files with a hotkey; see what your other devices sent | [raycast/](./raycast/) |
 | **Claude · Codex · Antigravity** | A plugin, or `dropit mcp install` | “Look at the screenshot I just sent from my phone”; “send the finished PDF to my phone” | [plugin/](./plugin/) |
 | **Any browser** | The web inbox at [dropit.smart-kits.xyz](https://dropit.smart-kits.xyz) | Nothing to install: type, paste or drag files in; read and download what arrived; add and remove devices | [below](#the-web-inbox) |
 
@@ -40,6 +48,7 @@ One account, every device on it. Some clients only send; know which before you p
 | **Android app** | ✓ | ✓ | A notification (Copy · Open · Share), and in the app |
 | **Chrome · Edge extension** | ✓ | ✓ (when you open it or press *Refresh*; no notifications) | A list in the popup: copy · open · download |
 | **Obsidian** | ✓ (right-click) | ✓ | A note, titled, images embedded |
+| **SiYuan** | ✓ (block, document and image menus) | ✓ | A document, titled, images inside |
 | **Terminal** | ✓ | ✓ | A folder (`dropit watch`) |
 | **Raycast** | ✓ | ✓ (when you open the list or press <kbd>⌘</kbd><kbd>R</kbd>) | A list in Raycast |
 | **AI apps** (plugin, `dropit mcp`) | ✓ (when you ask) | ✓ (when you ask) | In the conversation; files in `Downloads/dropit` |
@@ -52,7 +61,7 @@ One account, every device on it. Some clients only send; know which before you p
   (and to read the computer's items on the iPhone, Obsidian mobile with the same plugin, or the web inbox in Safari).
 - **Android + a computer.** Android: the app, both ways. Computer: the browser extension to send what you're looking at, and Obsidian,
   the terminal or the web inbox to receive.
-- **Don't want to install anything.** The web inbox on every device: type, paste or drag files in, and pull what's new.
+- **Don't want to install anything.** The web inbox on every device: type, paste or drag files in; new items show up while the page is open.
 - **Scripts and builds.** The terminal: `dropit send "build done ✅"`, and your phone tells you.
 
 Add each device with a pairing code (*Start in three steps*, below): create the account on the first one, show a code, join from the others.
@@ -71,22 +80,22 @@ Add each device with a pairing code (*Start in three steps*, below): create the 
 
 ## The web inbox
 
-![An iPhone shares photos, a PDF and a spreadsheet, a page and the clipboard (Back Tap) to dropit; the web inbox and the browser extension pick them up; and the web inbox sends files and text, picks devices and sends again. iPhone screens are drawn; what they send and what arrives is real.](./media/web-ios-tour.webp)
+![Open the page in any browser and start; the iPhone scans the code and dropit is in its share sheet; photos and a video, then two files, arrive in the browser and in a folder; copied text arrives after a double-tap on the back of the phone; and a boarding pass goes back to that iPhone only.](./media/web-ios-tour.webp)
 
-<sub>Shown: a NASA photograph (NASA/Anil Menon). Other pages and files are made for the demo.</sub>
+<sub>The iPhone screens are drawn; what they send and what arrives is real. Shown: a photograph of Pitamakan Lake (Glacier National Park Service, public domain) · star trails from the Space Station (NASA/Anil Menon). Other pages and files are made for the demo.</sub>
 
 [dropit.smart-kits.xyz](https://dropit.smart-kits.xyz), in any browser, phone or computer. Nothing to install.
 
 **Sending**
 
-- Type or paste into the envelope, press <kbd>Enter</kbd> (or the red stamp). <kbd>Shift</kbd>+<kbd>Enter</kbd> for a new line.
+- Type or paste into the envelope, press <kbd>Enter</kbd> (or the red *Send* button). <kbd>Shift</kbd>+<kbd>Enter</kbd> for a new line.
 - **Drop files anywhere on the page**, paste a screenshot, or *Attach files* — up to 10 at a time, sent with the text as one delivery.
-- A failed send is stamped **RETURNED** with the reason and stays on the envelope; nothing you wrote is lost.
+- A send that fails stays there with the reason and a way to try again; nothing you wrote is lost.
 
 **Receiving**
 
-- Every delivery is a letter with a postmark: the date, the time and where it came from. Links show their title and
-  summary; selections and images show *From page ↗*. *Copy* and *Download* are on each letter, with how long it's kept.
+- Two lists, *Received* and *Sent*. Each row says when it came and from which device; links show their title. *Copy*, *Open* or *Download* is one
+  click, and *Sent* shows which devices already have it.
 - While the page is open, new items show up by themselves; *Pull new items* fetches them at once. *Pull again…* fetches everything,
   the last N items or the last N days.
 
@@ -153,7 +162,7 @@ that need your hands (loading the browser extension, adding the iPhone shortcut)
   out of it on a computer that isn't yours. Its key stays in the extension's own local storage and isn't synced by the browser.
   An extension that joined with an earlier version has a send-only key until you choose *Receive on this browser* in it and
   enter a code from a device that already has a full key.
-- Lost a device? Remove it from any other one: web inbox → *Devices* → *Revoke*, or `dropit devices` and `dropit revoke <id>`.
+- Lost a device? Remove it from any other one: web inbox → *Devices* → *Remove*, or `dropit devices` and `dropit revoke <id>`.
 - Signing out of the extension removes it from your account. Joining or pairing again on the same computer — after
   reinstalling, say — takes the earlier one's place instead of using another device slot. To recognize it, the client
   sends the key it had, if any, and a fingerprint: a SHA-256 hash of facts that stay put (extension: browser brand,

@@ -2,27 +2,36 @@
 
 [English](./README.md) · **简体中文**
 
-**在一台设备上投出去，其他每台设备上都已经在等你。**
+**一次投递，所有设备都收到。**
 
-不用连同一个网络，接收的设备也不用提前打开。
-手机上的一个链接、浏览器里的一段话、终端里的一个文件：一下投进去，几秒后它就在 Obsidian 里、
-电脑的某个文件夹里、任何一个浏览器里。不用翻聊天记录，不用选「发给谁」—— 只在你自己的设备之间。
+![手机、浏览器、Obsidian、思源、终端和 AI 应用使用同一个账号：照片和视频到达所有设备；一句话带着来源网页，只发给一台设备；文件进入文件夹；命令跑完后通知手机；文件附上要求，由你自己的 AI 处理；关着的设备打开后自动补齐。](./media/overview-tour.webp)
 
-投递后保留 7 天（付费版 10 天）：dropit 负责送到，不负责存着。
+<sub>手机界面是画的，其余画面以及所有发出和收到的内容都是真实的。画面内容：Wikivoyage 的 Alfama 页面（CC BY-SA），地图数据 © OpenStreetMap 贡献者 · Pitamakan 湖的照片（美国冰川国家公园，公共领域）· 空间站拍摄的星轨（NASA/Anil Menon）。其余页面和文件是为演示自制的。</sub>
 
-这个仓库是开源的各个客户端。Obsidian 插件在单独的仓库：
-[smart-kits/dropit-obsidian](https://github.com/smart-kits/dropit-obsidian)。
+手机上的一个链接、浏览器里的一段文字、终端里的一个文件：一步投递，几秒后它就在笔记软件、电脑的文件夹、手机或任何浏览器里。
+需要时，还可以**由你自己的 AI 接着处理**。
+
+- **不离开当前应用。** 系统分享、右键菜单、快捷键，或终端里的一行命令，不用切换应用。
+- **设备之间不需要任何连接。** 不用数据线，不用同一个 Wi-Fi；接收的设备可以不在线，联网后自动补齐。
+- **没有必选项。** 默认送达所有设备；需要时可以只选几台，或附加一句说明。
+- **由你自己的 AI 处理。** 投递 PDF 时附上「列出里面的日期」，电脑上的 Claude Code、Codex 或 Antigravity 就会处理。
+- **是否送达看得见。** 每次投递都显示成功，或写明失败原因。
+- **不要姓名、邮箱或手机号。** 免费使用，客户端开源，内容到期自动删除：保留 7 天，付费版 10 天。
+
+大部分客户端都在这个仓库里，另有两个在单独的仓库：
+[dropit-obsidian](https://github.com/smart-kits/dropit-obsidian) 和 [dropit-siyuan](https://github.com/smart-kits/dropit-siyuan)。
 
 ## 你的每台设备上
 
 | 在 | 用 | 最顺手的用法 | 说明 |
 |---|---|---|---|
 | **iPhone · iPad** | **dropit** 快捷指令 | 在任何 App 里「分享」→ **dropit** —— 照片、视频、文件、链接、文字。绑定到「轻点背面」后，敲两下手机背面就投剪贴板 | [shortcuts/](./shortcuts/README.zh-CN.md) |
-| **Android** | dropit App（官网或 Releases 里的 APK） | *分享* → **dropit**，不用打开 App 就能发；有内容到达时弹通知（需要手机有 Google Play 服务） | [mobile/](./mobile/README.zh-CN.md) |
-| **Chrome · Edge** | 扩展 | 点图标按<kbd>回车</kbd>，投这个页面连同标题；<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> 投选中的文字；右键图片投文件本身；截图直接粘贴 | [extension/](./extension/README.zh-CN.md) |
+| **Android** | dropit App（官网或 Releases 里的 APK） | *分享* → **dropit**，不离开当前应用，还可以附加说明；有内容到达时弹出通知 | [mobile/](./mobile/README.zh-CN.md) |
+| **Chrome · Edge** | 扩展（[Chrome 应用商店](https://chromewebstore.google.com/detail/lfmnddendhgpgleplebbkkhipjiohpba) · [Edge 加载项](https://microsoftedge.microsoft.com/addons/detail/immpgljphljljmffjmigdeolmkokcnhj)） | 点图标按<kbd>回车</kbd>，投这个页面连同标题；<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> 投选中的文字；右键图片投文件本身；截图直接粘贴 | [extension/](./extension/README.zh-CN.md) |
 | **Obsidian**（桌面、移动） | 插件 | 投来的一切都成为笔记 —— 有标题、图片嵌在里面、出处带链接；右键把笔记和文件发出去 | [dropit-obsidian](https://github.com/smart-kits/dropit-obsidian/blob/main/README.zh-CN.md) |
-| **终端**（macOS、Linux） | `dropit` | `pbpaste \| dropit send`、`dropit send -f report.pdf`；`dropit watch` 让一个文件夹自己长出内容；还能接 Raycast、Alfred、服务菜单 | [cli/](./cli/README.zh-CN.md) |
-| **Raycast**（macOS） | 扩展 | 一个快捷键发剪贴板、选中的内容或几个文件；查看其他设备发来的内容 | [raycast/](./raycast/README.zh-CN.md) |
+| **思源笔记**（桌面、手机、Docker） | 插件 | 投来的内容自动成为文档；内容块、文档和图片从菜单发出 | [dropit-siyuan](https://github.com/smart-kits/dropit-siyuan/blob/main/README.zh-CN.md) |
+| **终端**（macOS、Linux） | `dropit` | `pbpaste \| dropit send`、`dropit send -f report.pdf`；`dropit watch` 把收到的内容保存到文件夹；还能接 Raycast、Alfred、服务菜单 | [cli/](./cli/README.zh-CN.md) |
+| **Raycast**（macOS） | 扩展（尚未上架 Raycast 商店） | 一个快捷键发剪贴板、选中的内容或几个文件；查看其他设备发来的内容 | [raycast/](./raycast/README.zh-CN.md) |
 | **Claude · Codex · Antigravity** | 插件，或 `dropit mcp install` | 「看一下我刚从手机发来的截图」「把做好的 PDF 发到我手机」 | [plugin/](./plugin/README.zh-CN.md) |
 | **任何浏览器** | 网页收件箱 [dropit.smart-kits.xyz](https://dropit.smart-kits.xyz) | 不用安装：打字、粘贴、把文件拖进来；查看和下载收到的东西；添加和移除设备 | [见下文](#网页收件箱) |
 
@@ -39,6 +48,7 @@
 | **Android App** | ✓ | ✓ | 弹一条通知（复制 · 打开 · 分享），App 里也有 |
 | **Chrome · Edge 扩展** | ✓ | ✓（打开弹窗或点「刷新」时取；没有通知） | 弹窗里一份列表：复制 · 打开 · 下载 |
 | **Obsidian** | ✓（右键） | ✓ | 一篇笔记，有标题，图片嵌在里面 |
+| **思源笔记** | ✓（内容块、文档、图片的菜单） | ✓ | 一篇文档，自动命名，图片在正文中 |
 | **终端** | ✓ | ✓ | 一个文件夹（`dropit watch`） |
 | **Raycast** | ✓ | ✓（打开列表或按 <kbd>⌘</kbd><kbd>R</kbd> 时取） | Raycast 里的一份列表 |
 | **AI 应用**（插件、`dropit mcp`） | ✓（你提出要求时） | ✓（你提出要求时） | 对话里；文件在 `Downloads/dropit` |
@@ -50,7 +60,7 @@
 - **iPhone + 一台写东西的电脑。** iPhone：快捷指令（在任何 App 里发）。电脑：Obsidian，所有东西都落成笔记
   （想在 iPhone 上看电脑发来的，用装了同一个插件的 Obsidian 手机版，或 Safari 里的网页收件箱）。
 - **Android + 一台电脑。** Android：装 App，能发能收。电脑：用浏览器扩展发你正在看的页面，用 Obsidian、终端或网页收件箱接收。
-- **什么都不想装。** 每台设备上都用网页收件箱：打字、粘贴、拖文件进来，再拉取新内容。
+- **什么都不想装。** 每台设备上都用网页收件箱：打字、粘贴、拖文件进来；页面打开时新内容自动出现。
 - **脚本和构建。** 终端：`dropit send "构建完成 ✅"`，手机会通知你。
 
 每台设备用配对码加进来（见下面的「三步开始」）：在第一台上建号、显示配对码，其他设备输入它。
@@ -66,22 +76,22 @@
 
 ## 网页收件箱
 
-![iPhone 把照片、PDF 和表格、网页、剪贴板（轻点背面）分享给 dropit；网页收件箱和浏览器扩展接住它们；网页收件箱也能发文件和文字、选设备、再发一次。iPhone 的画面是画的，发出和收到的内容是真实的。](./media/web-ios-tour.webp)
+![在任何浏览器里打开网页就能开始；iPhone 扫码后，分享面板里就有了 dropit；照片和视频、再到两个文件，分别到达浏览器和电脑的文件夹；轻点手机背面两下，拷贝的文字就到了；最后把登机牌只发回这台 iPhone。](./media/web-ios-tour.webp)
 
-<sub>画面内容：NASA 照片（NASA/Anil Menon）。其余页面和文件是为演示自制的。</sub>
+<sub>iPhone 的界面是画的，发出和收到的内容是真实的。画面内容：Pitamakan 湖的照片（美国冰川国家公园，公共领域）· 空间站拍摄的星轨（NASA/Anil Menon）。其余页面和文件是为演示自制的。</sub>
 
 [dropit.smart-kits.xyz](https://dropit.smart-kits.xyz)，任何浏览器、手机电脑都行，什么都不用装。
 
 **投**
 
-- 在信封里打字或粘贴，按<kbd>回车</kbd>（或点红色邮票）。<kbd>Shift</kbd>+<kbd>回车</kbd> 换行。
+- 在信封里打字或粘贴，按<kbd>回车</kbd>（或点红色的「投递」按钮）。<kbd>Shift</kbd>+<kbd>回车</kbd> 换行。
 - **把文件拖到页面任意位置**、粘贴截图，或者点「选文件」—— 一次最多 10 个，和文字一起作为一整份投出。
-- 没投成的会盖上红色「**退回**」章并写明原因，留在信封上；你写的东西一个字都不会丢。
+- 没有投成的会留在原处，写明原因并可以重试；已经写好的内容不会丢失。
 
 **收**
 
-- 每次投递都是一封带邮戳的信：日期、时间、从哪儿来。链接显示标题和简介；选中的文字和图片显示「来自 页面 ↗」。
-  每封信上有「复制」「下载」，还写着还能保留多久。
+- 分「收到的」和「投出的」两份列表。每一行写明时间和来自哪台设备，链接显示标题。「复制」「打开」「下载」点一下即可，
+  「投出的」里能看到哪些设备已经收到。
 - 页面打开时，新内容会自己出现；点「拉取新内容」可以马上取。「重新拉取…」可以拉回全部、最近 N 条或最近 N 天。
 
 **设备**
@@ -140,7 +150,7 @@ Ask me before creating an account, and never show or commit my token.
   就算泄露也读不到你的内容。浏览器扩展不管是创建账号还是用配对码加入，拿的都是完整权限的钥匙：能把你的其他设备加进来、列出它们投来的内容，
   泄露了也能读到你的内容，所以在不是你自己的电脑上用完记得退出。钥匙只存在扩展自己的本地存储里，不随浏览器同步。
   用早先版本加入的扩展钥匙是只能投递的，直到你在里面选「在这台浏览器上接收」并输入一个已有完整权限的设备给的码。
-- 设备丢了？在任何另一台设备上移除它：网页收件箱 →「设备」→「吊销」，或者 `dropit devices` 再 `dropit revoke <id>`。
+- 设备丢了？在任何另一台设备上移除它：网页收件箱 →「设备」→「移除」，或者 `dropit devices` 再 `dropit revoke <id>`。
 - 在扩展里退出，会把它从账号里移除。同一台电脑上重新加入或重新配对（比如重装之后）会替换之前那次，不再多占名额。
   为了认出来，客户端会带上它原来的钥匙（如果还有），以及一个设备指纹：几项不常变的信息的 SHA-256 摘要
   （扩展：浏览器品牌、平台、CPU 核数、内存、时区、显卡；终端：主机名、用户、系统、CPU、内存、机器 ID 和配置文件路径）。

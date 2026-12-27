@@ -2,12 +2,13 @@
 
 **English** · [简体中文](./README.zh-CN.md)
 
-The main way to send from iPhone and iPad: the **share sheet** and **Back Tap**.
-Share photos, videos, files, a link or some text; a notification says what went — "3 photo/video sent".
+**Share from any iPhone or iPad app, and it is on your computer, in your browser and in your notes.**
+Photos, videos, files, links and text from the **share sheet**; the clipboard with **Back Tap**, a double-tap on the back of the phone. A notification says
+what went: "3 photo/video sent". There is no app to install. To read what your other devices send, open the web inbox in Safari or use Obsidian mobile.
 
-![An iPhone shares photos, a PDF and a spreadsheet, a page and the clipboard (Back Tap) to dropit; the web inbox and the browser extension pick them up; and the web inbox sends files and text, picks devices and sends again. iPhone screens are drawn; what they send and what arrives is real.](../media/web-ios-tour.webp)
+![Open the page in any browser and start; the iPhone scans the code and dropit is in its share sheet; photos and a video, then two files, arrive in the browser and in a folder; copied text arrives after a double-tap on the back of the phone; and a boarding pass goes back to that iPhone only.](../media/web-ios-tour.webp)
 
-<sub>The iPhone screens are drawn; what they send and what arrives is real. Shown: a NASA photograph (NASA/Anil Menon). Other pages and files are made for the demo.</sub>
+<sub>The iPhone screens are drawn; what they send and what arrives is real. Shown: a photograph of Pitamakan Lake (Glacier National Park Service, public domain) · star trails from the Space Station (NASA/Anil Menon). Other pages and files are made for the demo.</sub>
 
 ## Install (one tap)
 

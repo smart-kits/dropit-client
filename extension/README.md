@@ -1,14 +1,16 @@
-# dropit for Chrome
+# dropit for Chrome and Edge
 
 **English** · [简体中文](./README.zh-CN.md)
 
-**What you're looking at in the browser, on your other devices — in one move.**
-A page, a paragraph, an image, a PDF, a screenshot: a few seconds later it is waiting in Obsidian,
-on your phone, or in any browser. Chrome and Edge.
+**What you're looking at in the browser, on every device you have, in one move.**
+A page, a paragraph, an image, a PDF, a screenshot: seconds later it is on your phone, in Obsidian or SiYuan, on your other computers, or in any browser.
+Add a line as you send, and your own AI can take it from there.
 
-![From the browser: a video page, the video or sound itself, a selected passage, a link, an image, a linked file, an open PDF, or a pasted screenshot with files — then pick which devices get it; the same into Obsidian; and what was shared on the phone, waiting in the popup.](../media/extension-tour.webp)
+**[Chrome Web Store](https://chromewebstore.google.com/detail/lfmnddendhgpgleplebbkkhipjiohpba) · [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/immpgljphljljmffjmigdeolmkokcnhj)**
 
-<sub>Shown: <i>Big Buck Bunny</i> © Blender Foundation / Blender Institute (CC BY 3.0) · NASA Image of the Day and “Star Trails” (NASA/Anil Menon) · <i>Attention Is All You Need</i>, Vaswani et al., arXiv:1706.03762. Other pages and files are made for the demo.</sub>
+![Enter sends the page to the phone; a paragraph with a note lands in Obsidian; a right-click sends a picture to SiYuan, a playing video to the phone and the file behind a link to a folder; a pasted screenshot goes to one device only; what the phone sent waits in the popup; and a question about the open PDF is answered by the AI on the computer.](../media/extension-tour.webp)
+
+<sub>Shown: the Sintra page of Wikivoyage (CC BY-SA) · a photograph of Pitamakan Lake (Glacier National Park Service, public domain) · star trails from the Space Station (NASA/Anil Menon). Other pages and files are made for the demo.</sub>
 
 ## One move each
 
@@ -61,7 +63,7 @@ In a browser that **created the account or joined with a code**, once the accoun
 under **Send**: a light strip that says where Send goes (*→ All*, *→ Mac, Pixel*, *→ 3 devices*). By default everything goes to all your devices, and nothing changes. To pick:
 
 - **This one send**: press that strip. One list, *Send to which devices*, with your default already ticked.
-  Untick what you don't want, then press the big button at the bottom, which is the only thing that sends. Afterwards it goes
+  Untick what you don't want, or point at a row and press *Only* to leave just that device, then press the big button at the bottom, which is the only thing that sends. Afterwards it goes
   back to the default. Close the list without pressing it and nothing changed. At least one device stays ticked.
 - **Every send**: menu at the top right › *Send to by default*. Ticking saves at once. The right-click menu and the keyboard
   shortcut send to this default too.
@@ -180,11 +182,11 @@ Pages that don't allow extensions (chrome://, the web store) can't show the stri
 
 ## Set up in a minute
 
-1. **Get it.** It isn't on the Chrome Web Store yet: download it from
-   [dropit.smart-kits.xyz](https://dropit.smart-kits.xyz) and unzip it, or
-   `git clone https://github.com/smart-kits/dropit-client.git` and use the `extension/` folder.
-2. **Load it.** Open `chrome://extensions` (Edge: `edge://extensions`), turn on **Developer mode**,
-   click **Load unpacked** and choose the folder. Pin the dropit icon to the toolbar if you like seeing the ✓.
+1. **Install it** from the [Chrome Web Store](https://chromewebstore.google.com/detail/lfmnddendhgpgleplebbkkhipjiohpba) or [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/immpgljphljljmffjmigdeolmkokcnhj). It updates by itself.
+   Pin the dropit icon to the toolbar if you like seeing the ✓.
+2. **Store not available?** Download the ZIP from [dropit.smart-kits.xyz](https://dropit.smart-kits.xyz) and unzip it, or
+   `git clone https://github.com/smart-kits/dropit-client.git` and use the `extension/` folder. Then open `chrome://extensions`
+   (Edge: `edge://extensions`), turn on **Developer mode**, click **Load unpacked** and choose the folder.
 3. **Join your account.** Click the icon. On a device you already use, show a pairing code — in the web inbox
    under *Devices*, in Obsidian under *Settings → dropit*, or with `dropit code` in a terminal.
    Type the 6 characters in the airmail-striped box and press *Join*; case, spaces and `0`/`O` mix-ups don't matter.
@@ -193,7 +195,7 @@ Pages that don't allow extensions (chrome://, the web store) can't show the stri
    for [your next device](#add-a-device) straight away.
    If many accounts were created on your network today, creating one may take a few extra seconds ("Preparing the account…") instead of sending you elsewhere.
 
-**Updating:** unzip the new version over the same folder, then press *Reload* on `chrome://extensions`.
+**Updating one installed by hand:** unzip the new version over the same folder, then press *Reload* on `chrome://extensions`.
 Same folder, same extension — you stay joined.
 
 ## What it can read, and when

@@ -2,21 +2,31 @@
 
 **English** · [简体中文](./README.zh-CN.md)
 
-> Download the APK from the Releases page or from the dropit website. Not on Google Play yet.
+> Download the APK from [dropit.smart-kits.xyz](https://dropit.smart-kits.xyz) or the [Releases page](https://github.com/smart-kits/dropit-client/releases). Not on Google Play yet.
 
-Send without opening the app: *Share* → **dropit**, select text → **dropit**, *Open with* → **dropit**, or
-*Send clipboard* from quick settings or a long press on the icon. Open the app to write, attach files and see
-what this phone sent. Join by scanning the QR code another device shows, or by typing its pairing code; add,
-rename and remove devices, or delete the account. A photo taken from the box goes out with the line you wrote. What you send without a network goes out by itself once there is one (it waits up to 3 days). When another device sends something, the phone shows a notification (system push; it needs Google Play services on the phone) with Copy, Open and Share on it. On Wi-Fi, files up to 20 MB are saved by themselves (Android 10 and newer; Settings → Receive turns it off). Bigger ones, and everything on mobile data, wait for a tap: **Save** puts one in Downloads/dropit, then Open, Share (and Copy image for a picture) work without the network. Each file says until when it is still available: after that it shows as expired and can't be saved; a file already saved stays on the phone. Saving needs Android 10 or newer. The build from the website checks for updates by itself.
+**Share from any app, and it is on your computer, in your browser and in your notes. The app you are in carries on.**
 
-![Share photos, a screenshot, a video link, a clip and a voice note to dropit from the gallery or any app; send selected text or the clipboard; write a line with files for one device only; then see a shared PDF in the browser extension, pick up an item in the web inbox, and send a note, a picture or a passage from Obsidian to the phone. Phone screens are drawn; what they send and what arrives is real.](../media/android-tour.webp)
+- **Send without opening dropit.** *Share* → **dropit**, select text → **dropit**, *Open with* → **dropit**, *Send clipboard* from quick
+  settings, or a floating button (off by default) for apps that can only copy a link.
+- **Say what it is for.** A small strip waits two seconds before it sends. Tap the speech bubble to add a note; leave it alone and it goes by itself.
+- **Let your own AI do it.** With an AI connected on your computer, the note is what it does: "list the dates in this", with a PDF.
+- **No network? Send anyway.** It goes out by itself once there is one (it waits up to 3 days).
+- **Receive with the app closed.** A notification says which device it came from, with *Copy*, *Open*, *Share* or *Download* on it. It uses system
+  push, and the app's own connection on phones without Google Play services.
+- **Files where you expect them.** On Wi-Fi, files up to 20 MB are saved to Downloads/dropit by themselves (Android 10 and newer; *Settings → Receive*
+  turns it off). Bigger ones, and everything on mobile data, wait for a tap. Each file says until when it can still be saved.
+- **One place for your devices.** Join by scanning a QR code or typing a pairing code; add, rename and remove devices, or delete the account.
 
-<sub>The phone screens are drawn; what they send and what arrives is real. Shown: a NASA photograph (NASA/Anil Menon). Other pages and files are made for the demo.</sub>
+The build from the website checks for updates by itself.
+
+![Share a video link while the video plays on; send copied text with one tap on the floating button; take a photo, write a line and send it to one computer; share with no connection, and it goes when the phone is back online; a file from the browser saves itself on the phone; copy text from the notification; and ask about a photo, answered by the AI on the computer.](../media/android-tour.webp)
+
+<sub>The phone screens are drawn; what they send and what arrives is real. Shown: a photograph of Pitamakan Lake (Glacier National Park Service, public domain) · star trails from the Space Station (NASA/Anil Menon). Other pages and files are made for the demo.</sub>
 
 When many accounts were created from one network in a day, creating one more may take a few seconds of computing on the phone first: it shows "Getting the account ready…", then goes on by itself.
 
 It looks like the rest of dropit: an airmail envelope you send from, a red button that sends (with a small devices icon beside it, to
-choose who gets it), a RETURNED mark on what did not go. English by default, Chinese when the phone is set to Chinese; light and dark
+choose who gets it), and a pale-red card with the reason for what did not go. English by default, Chinese when the phone is set to Chinese; light and dark
 follow the system.
 
 ## Layout
@@ -46,12 +56,12 @@ follow the system.
 
 ## Who gets it, the two lists, and settings
 
-- **Choosing who gets it.** The red **Send** button has two parts: the left sends to this phone's *default* in one press; the right (a devices icon and an arrow), or a long press on the left, opens a panel: the default devices are ticked, a tick can be changed for this one send, at least one stays ticked, and nothing goes until the big button at the bottom is pressed. Everyone ticked means "everyone" and the request carries no `to`, so a device that joins later is included. With fewer than two other devices that can receive there is only the left part. Past three lines of text (phone upright) the button moves under the box, which then takes the whole width. What is written and not sent is kept: it is still there after looking at another screen, and after this phone was removed and joined again; signing out by hand clears it.
+- **Choosing who gets it.** The red **Send** button has two parts: the left sends to this phone's *default* in one press; the right (a devices icon and an arrow), or a long press on the left, opens a panel: the default devices are ticked, a tick can be changed for this one send (*Only* on a row leaves just that device), at least one stays ticked, and nothing goes until the big button at the bottom is pressed. Everyone ticked means "everyone" and the request carries no `to`, so a device that joins later is included. With fewer than two other devices that can receive there is only the left part. Past three lines of text (phone upright) the button moves under the box, which then takes the whole width. What is written and not sent is kept: it is still there after looking at another screen, and after this phone was removed and joined again; signing out by hand clears it.
 - **The default.** The ticks on the *Devices* screen (one tick saves; shown when two or more other devices can receive; the bottom line of the send panel opens it). It is kept on this phone only. The same screen has *Remove* on every other device and *Sign out* on this phone. Each time the list of devices is read, devices that were removed drop out of the default (you are told once); if none of it is left it is everyone again. If the service says the chosen devices are gone (`TARGET_UNAVAILABLE`), the default goes back to everyone, you are told, and what was being sent stays held with a one-tap "Send to all this time" (on the notification, the card in the Sent list, the pill and the box on the home screen).
 - **Sent and Received.** The *Sent* list says where each thing went (`→ All`, `→ Mac`, `→ 3 devices`; never a list of names), when, and who has it (`waiting for Mac`, `Mac has it`, or `2/3 have it ●●○` for several; from each device's own place in the line, read with the devices list). A batch that stopped part-way is a card with a pale-red edge saying which photo or file did not go and why; its button retries only what is left. Tapping where it went (or the row's button, for files) opens *Send again*: nothing is ticked, each device says whether it has it, is waiting for it, or was not sent it, and the button waits for a choice. Sending again is a new send: it uses one of the day's, and it is marked *Again* at the top of the list. It is not possible once the service no longer keeps the item.
 - **Pull again.** *Settings → Receive → Pull again*: everything the service still keeps, the newest 50, or the last 3 days (cut on the phone). It moves the phone's place in the line back and reads again; what comes back goes into the list without a notification. At most once a minute.
 - **Settings** is one page in five groups: the account first, Receive, Send, Devices and About. The floating button row exists only in the `site` build.
-- **While sending from another app** a small pill floats 34 dp above the bottom of the screen (48 dp, one line, no dim over the screen): a turning ring, what is going and how far; then a check and "Sent" for a moment; or a pale-red edge, the reason, and the whole pill is Retry. About 78% see-through, with a blur of what is behind it on Android 12+ when the system blur is on, otherwise about 94% solid. Not tried on a phone yet: whether the app behind it can be touched around the pill depends on how the window is made.
+- **While sending from another app** a small pill floats 34 dp above the bottom of the screen (48 dp, one line, no dim over the screen): a turning ring, what is going and how far; then a check and "Sent" for a moment; or a pale-red edge, the reason, and the whole pill is Retry. About 78% see-through, with a blur of what is behind it on Android 12+ when the system blur is on, otherwise about 94% solid.
 
 ## Build and test
 

@@ -1,15 +1,15 @@
-# dropit for 终端
+# dropit 命令行
 
 [English](./README.md) · **简体中文**
 
-**剪贴板、一个文件、脚本跑完的结果 —— 一行命令，就到手机和其他每台设备上。
-再加一个会自己长出内容的文件夹：别处投来的东西，都落在这里。**
+**剪贴板、一个文件、脚本的结果：一行命令，投递到手机和其他所有设备。
+其他设备投来的内容保存到文件夹，还可以由你自己的 AI 自动处理。**
 
 支持 macOS 和 Linux。单个 Node.js 文件，没有依赖。
 
-![dropit pair 用配对码加入；dropit send 发剪贴板、命令输出、一句话或链接，再到照片、视频、PDF，发给全部设备或只发几台；dropit watch 把手机分享来的东西落成文件；handlers 把每条内容交给你自己的脚本。](../media/cli-tour.webp)
+![dropit pair 用配对码加入；git log 的输出进入 Obsidian；两张图片加一句话只发到手机；iPhone 的每张照片都交给你自己的脚本；白板照片由电脑上的 AI 整理成清单，再发回手机；Claude Code 解释刚从手机发来的截图。](../media/cli-tour.webp)
 
-<sub>画面内容：一条 Wikipedia 链接（Lisbon）· NASA 照片（NASA/Anil Menon）。其余文件是为演示自制的。</sub>
+<sub>手机界面是画的，发出和收到的内容是真实的。画面内容：Pitamakan 湖的照片（美国冰川国家公园，公共领域）· 空间站拍摄的星轨（NASA/Anil Menon）。其余文件是为演示自制的。</sub>
 
 ## 一行就够
 

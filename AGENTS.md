@@ -31,7 +31,9 @@ and the easiest to verify.
 | Client | Where | Can an agent do it end-to-end? |
 |---|---|---|
 | CLI | macOS / Linux terminal | ✅ yes |
-| Browser extension | Chrome / Edge | ⚠️ partly — loading it is 👤 user |
+| Browser extension | Chrome / Edge | ⚠️ partly — 👤 the user installs it from the Chrome Web Store or Edge Add-ons (links below) |
+| SiYuan plugin | SiYuan 3.9+ | ⚠️ partly — see [dropit-siyuan](https://github.com/smart-kits/dropit-siyuan) |
+| AI apps on this computer | Claude Code, Codex, Antigravity, Cursor | ✅ `dropit mcp install`, after the user agrees |
 | iOS Shortcuts | iPhone / iPad | ❌ no — 👤 the user installs it in one tap; you can check the device slot |
 | Obsidian plugin | Obsidian vault | ✅ mostly — see [dropit-obsidian/AGENTS.md](https://github.com/smart-kits/dropit-obsidian/blob/main/AGENTS.md) |
 
@@ -101,14 +103,12 @@ If this machine isn't paired yet, pair it first as above. `dropit mcp remove` un
 
 ### B · Browser extension
 
-```bash
-git clone https://github.com/smart-kits/dropit-client.git ~/.dropit-client   # skip if already cloned
-```
-
 👤 **User**, in Chrome or Edge:
 
-1. Open `chrome://extensions` (Edge: `edge://extensions`) and turn on **Developer mode**
-2. **Load unpacked** → choose `~/.dropit-client/extension`
+1. Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/lfmnddendhgpgleplebbkkhipjiohpba) or
+   [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/immpgljphljljmffjmigdeolmkokcnhj); it updates by itself
+2. Only if the store can't be reached: `git clone https://github.com/smart-kits/dropit-client.git ~/.dropit-client`, open
+   `chrome://extensions` (Edge: `edge://extensions`), turn on **Developer mode**, **Load unpacked** → choose `~/.dropit-client/extension`
 3. Click the dropit icon → either create an account (first device) or enter a pairing code
 
 To produce a pairing code for the extension from a paired CLI, run `dropit code` and give the

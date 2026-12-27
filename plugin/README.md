@@ -2,7 +2,15 @@
 
 **English** · [简体中文](./README.zh-CN.md)
 
-Work with your phone from the AI app on your computer. Send a screenshot from the phone and say “look at what I just sent”; have a result sent back to the phone when it is done. Part of [dropit](https://github.com/smart-kits/dropit-client), a private pipe between your own devices.
+**What is on your phone, in the conversation with your AI. What your AI made, on your phone.**
+
+Send a screenshot from the phone and say “look at what I just sent”. No cable, no emailing yourself, no hunting for the file. When the work is done, have the result sent to your phone. Works in Claude Code, the Claude desktop app, Codex, the ChatGPT desktop app and Antigravity.
+
+Part of [dropit](https://github.com/smart-kits/dropit-client): send once, get it on every device. Free, with no email or phone number.
+
+![Phones, a browser, Obsidian, SiYuan, a terminal and an AI app on one account: photos and a video reach all of them; a sentence goes to one device with the page it came from; files land in a folder; a command tells the phone when it is done; a file with a request is handled by your own AI; and a device that was closed catches up when it opens.](https://raw.githubusercontent.com/smart-kits/dropit-client/main/media/overview-tour.webp)
+
+<sub>The phone screens are drawn; everything else, and all that is sent and received, is real. Shown: the Alfama page of Wikivoyage (CC BY-SA), map data © OpenStreetMap contributors · a photograph of Pitamakan Lake (Glacier National Park Service, public domain) · star trails from the Space Station (NASA/Anil Menon). Other pages and files are made for the demo.</sub>
 
 ## What to ask
 

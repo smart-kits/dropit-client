@@ -2,14 +2,14 @@
 
 **English** · [简体中文](./README.zh-CN.md)
 
-**Your clipboard, a file, a script's result — on your phone and every other device, in one line.
-And a folder that fills itself with whatever you send from elsewhere.**
+**Your clipboard, a file, a script's result: on your phone and every other device, in one line.
+What you send from elsewhere lands in a folder, and your own AI can handle it as it arrives.**
 
 macOS and Linux. A single Node.js file, no dependencies.
 
-![dropit pair joins with a code; dropit send pipes the clipboard, a command's output, a note or a link, then photos, videos and PDFs, to all devices or only some; dropit watch writes what the phone shares into a folder; handlers pass each item to your own script.](../media/cli-tour.webp)
+![dropit pair joins with a code; the output of git log goes to Obsidian; two pictures and a line go to the phone only; every photo from the iPhone runs through your own script; a photo of a whiteboard comes back as a checklist from the AI on the computer; and Claude Code explains the screenshot just sent from the phone.](../media/cli-tour.webp)
 
-<sub>Shown: a Wikipedia link (Lisbon) · a NASA photograph (NASA/Anil Menon). Other files are made for the demo.</sub>
+<sub>The phone screens are drawn; what they send and what arrives is real. Shown: a photograph of Pitamakan Lake (Glacier National Park Service, public domain) · star trails from the Space Station (NASA/Anil Menon). Other files are made for the demo.</sub>
 
 ## One line each
 
