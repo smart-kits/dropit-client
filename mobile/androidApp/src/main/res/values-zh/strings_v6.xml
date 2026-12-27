@@ -16,7 +16,7 @@
         <item quantity="other">再投给 %1$d 台设备</item>
     </plurals>
     <string name="panel_pick">请选择设备</string>
-    <string name="panel_send_note">点下面的按钮才发出，发完回到默认</string>
+    <string name="panel_send_note">点投递按钮后才发出，发完恢复默认</string>
     <string name="panel_resend_note">再投算一条新的投递，占一条今天的额度</string>
     <string name="panel_default">默认：%1$s</string>
     <string name="panel_twice">它上线后本来就会收到；再投会收到两条</string>

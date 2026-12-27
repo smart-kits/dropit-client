@@ -18,7 +18,7 @@
         <item quantity="other">Send again to %1$d devices</item>
     </plurals>
     <string name="panel_pick">Pick a device</string>
-    <string name="panel_send_note">Sent when you tap below, then back to default</string>
+    <string name="panel_send_note">Sent only when you press the button, then back to default</string>
     <string name="panel_resend_note">Sending again counts as a new send, and uses one of today\'s</string>
     <string name="panel_default">Default: %1$s</string>
     <string name="panel_twice">It gets the original when it is next on; sending again gives it two</string>
