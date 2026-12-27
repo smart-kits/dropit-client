@@ -6,6 +6,8 @@
     <string name="panel_resend_title">再投给哪些设备</string>
     <string name="panel_resend_sub">选要再收一份的设备 · 算一条新的投递</string>
     <string name="panel_all">全选</string>
+    <string name="panel_only">仅此设备</string>
+    <string name="panel_only_of">仅 %1$s</string>
     <string name="panel_keep_one">至少保留 1 台；想投给全部，请全选</string>
     <plurals name="panel_send_n">
         <item quantity="other">投给 %1$d 台设备</item>

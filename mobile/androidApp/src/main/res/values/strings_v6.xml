@@ -6,6 +6,8 @@
     <string name="panel_resend_title">Send again to</string>
     <string name="panel_resend_sub">Pick the devices that should get another copy · counts as a new send</string>
     <string name="panel_all">All</string>
+    <string name="panel_only">Only</string>
+    <string name="panel_only_of">Only %1$s</string>
     <string name="panel_keep_one">Keep at least 1 device; to send to all, tap All</string>
     <plurals name="panel_send_n">
         <item quantity="one">Send to %1$d device</item>

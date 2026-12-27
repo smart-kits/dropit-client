@@ -659,8 +659,8 @@ function noteTarget(text) {
   $('tnote').textContent = text;
 }
 
-/** One device: its small drawing, name, when it was last active, and a tick box. `onToggle(id, box)` */
-function deviceRow(d, checked, onToggle) {
+/** One device: its small drawing, name, when it was last active, and a tick box. `onToggle(id, box)`. With `onOnly`, one press leaves just this one ticked */
+function deviceRow(d, checked, onToggle, onOnly) {
   const li = document.createElement('li');
   const label = Object.assign(document.createElement('label'), { className: 'dev' });
   const tile = Object.assign(document.createElement('span'), { className: 'tile' });
@@ -675,6 +675,12 @@ function deviceRow(d, checked, onToggle) {
   box.onchange = () => onToggle(d.device_id, box);
   label.append(tile, body, box);
   li.append(label);
+  if (onOnly) {
+    const only = Object.assign(document.createElement('button'), { type: 'button', className: 'only', textContent: t.html.tpOnly });
+    only.setAttribute('aria-label', t.tpOnlyOf(d.name));
+    only.onclick = () => { onOnly(d.device_id); box.focus(); };
+    li.append(only);
+  }
   return li;
 }
 
@@ -693,12 +699,19 @@ function panelDraw() {
     $('tp-keep').hidden = true;
     box.checked ? panel.sel.add(id) : panel.sel.delete(id);
     panelCount();
+  }, (id) => {
+    $('tp-keep').hidden = true;
+    panel.sel = new Set([id]);
+    for (const [k, box] of [...$('tp-list').querySelectorAll('.tick')].entries()) box.checked = targets.list[k].device_id === id;
+    panelCount();
   })));
   panelCount();
 }
 
 function panelCount() {
   $('tp-send').textContent = t.tpSend(panel.sel.size);
+  // On the row that is the only one ticked there is nothing left to do
+  for (const [k, li] of [...$('tp-list').children].entries()) li.classList.toggle('sole', panel.sel.size === 1 && panel.sel.has(targets.list[k].device_id));
   drawTargets();
 }
 

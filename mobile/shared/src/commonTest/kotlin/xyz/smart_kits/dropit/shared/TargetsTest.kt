@@ -127,6 +127,14 @@ class TargetsTest {
         assertNull(Pick.forSending(receivers, emptyList()).to())
     }
 
+    @Test fun `only this one unticks all the others`() {
+        val all = Pick.forSending(receivers, emptyList())
+        val id = receivers.last().id
+        assertEquals(listOf(id), all.only(id).to())
+        assertEquals(listOf(id), all.only(receivers.first().id).only(id).to())
+        assertEquals(all, all.only("d_gone"))
+    }
+
     @Test fun `ticking something that is not a choice changes nothing`() {
         val p = Pick.forSending(receivers, emptyList())
         assertEquals(Toggled(p, false), p.toggled("d_nobody", keepOne = true))

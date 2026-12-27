@@ -355,6 +355,18 @@ button:disabled { opacity: .6; cursor: default; }
 .devs li + li { border-top: 1px solid var(--line); }
 .dev { display: flex; align-items: center; gap: 12px; padding: 8px 2px; cursor: pointer; }
 .dev .tt { font-size: 15px; }
+/* "Only": leaves just this device ticked. Shown on the row being pointed at or reached by keyboard (always, without a mouse) */
+.devs li { position: relative; }
+.only {
+  position: absolute; right: 36px; top: 50%; transform: translateY(-50%); min-height: 32px; padding: 0 8px; border: 0; border-radius: 7px;
+  background: var(--paper); color: var(--navy); font: 700 13px/1 var(--sans); cursor: pointer; opacity: 0;
+}
+.devs li:hover .only, .devs li:has(:focus-visible) .only { opacity: 1; }
+.devs li:not(.sole):has(.only):hover .body, .devs li:not(.sole):has(.only):has(:focus-visible) .body { padding-right: 60px; }      /* the name is one line: cut a little shorter, and nothing moves */
+.devs li.sole .only { display: none; }
+.only:hover { text-decoration: underline; text-underline-offset: 2px; }
+.only:focus-visible { outline: 2px solid var(--navy); outline-offset: 0; }
+@media (hover: none) { .only { opacity: 1; } .devs li:not(.sole):has(.only) .body { padding-right: 60px; } }
 .tick {
   flex: none; -webkit-appearance: none; appearance: none; width: 26px; height: 26px; margin: 0; padding: 0; border: 2px solid var(--dim);
   border-radius: 7px; background: transparent; cursor: pointer; display: grid; place-items: center;

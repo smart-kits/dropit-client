@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -176,6 +177,8 @@ internal fun TargetSheet(
                             peer, on, subtitle(ctx, peer, rs, now),
                             // Ticking one that will get it anyway when it is next on: said, not forbidden
                             warn = if (rs == RowState.PENDING && on) stringResource(R.string.panel_twice) else null,
+                            // One tap instead of unticking all the others; on the row that is already the only one there is nothing left to do
+                            onOnly = if (!resend && receivers.size > 1 && !(on && pick.count == 1)) ({ pick = pick.only(peer.id); refused = false }) else null,
                         ) {
                             val t = pick.toggled(peer.id, keepOne = !resend)
                             pick = t.pick
@@ -251,7 +254,7 @@ internal data class Sub(val text: String, val tone: SubTone = SubTone.DIM)
 
 /** One device: its tile, its name and a line under it, and a checkbox at the far end; the whole row is the target */
 @Composable
-internal fun TargetRow(peer: Peer, ticked: Boolean, subtitle: Sub, modifier: Modifier = Modifier, warn: String? = null, onClick: () -> Unit) {
+internal fun TargetRow(peer: Peer, ticked: Boolean, subtitle: Sub, modifier: Modifier = Modifier, warn: String? = null, onOnly: (() -> Unit)? = null, onClick: () -> Unit) {
     val c = ink
     val tone = subtitle.tone
     val text = subtitle.text
@@ -271,6 +274,14 @@ internal fun TargetRow(peer: Peer, ticked: Boolean, subtitle: Sub, modifier: Mod
                         Txt(text, sans(12.5.sp, lineHeight = 17.sp), color, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                 }
+            }
+            if (onOnly != null) {
+                val label = stringResource(R.string.panel_only_of, peer.name)
+                Txt(
+                    stringResource(R.string.panel_only), sans(13.sp, FontWeight.SemiBold), c.navy,
+                    Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onOnly).semantics { contentDescription = label }
+                        .heightIn(min = 48.dp).padding(horizontal = 6.dp).padding(vertical = 15.dp),
+                )
             }
             Check(ticked)
         }

@@ -116,6 +116,9 @@ data class Pick(val all: List<String>, val ticked: Set<String>) {
 
     fun everyone(): Pick = copy(ticked = all.toSet())
 
+    /** Just this one, whatever was ticked before */
+    fun only(id: String): Pick = if (id in all) copy(ticked = setOf(id)) else this
+
     /** The `to` of the request: null when everyone is ticked (then a device that joins later is included too) */
     fun to(): List<String>? = if (isAll) null else all.filter { it in ticked }
 
