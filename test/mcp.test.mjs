@@ -119,6 +119,10 @@ section('The protocol, both generations');
   const list = (await ask(s, 'tools/list')).result.tools;
   ok('three tools, each with a schema that takes nothing else and all four hints', list.length === 3 && list.every((t) => t.inputSchema.additionalProperties === false && ['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint'].every((k) => typeof t.annotations[k] === 'boolean') && t.title && !('run' in t)), JSON.stringify(list));
   ok('only looking is marked as read-only', list.filter((t) => t.annotations.readOnlyHint).map((t) => t.name).join() === 'list_recent');
+  // An AI app left `to` out when it was told "my phone", and everything went to every device: what it is told has to say so
+  const told = (name) => { const t = list.find((x) => x.name === name); return `${t.description} ${JSON.stringify(t.inputSchema.properties)}`; };
+  ok('sending: a device the user names goes in `to`, and what happens without it', /always fill `to`/.test(told('send_to_devices')) && /only when the user named none/.test(told('send_to_devices')));
+  ok('reading: a device the user names is looked up first', /names the device it came from/.test(told('read_items')) && /call list_recent first/.test(told('read_items')));
   const found = await ask(s, 'server/discover', NEW);
   ok('server/discover', found.result.resultType === 'complete' && found.result.supportedVersions.join() === '2026-07-28' && found.result._meta['io.modelcontextprotocol/serverInfo'].name === 'dropit' && found.result.ttlMs > 0 && found.result.cacheScope === 'public', JSON.stringify(found));
   const n = await ask(s, 'tools/list', NEW);

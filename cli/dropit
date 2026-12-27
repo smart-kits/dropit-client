@@ -6139,7 +6139,8 @@ if(document.body.dataset.step!=='done'){const step=document.body.dataset.step;(a
       name: 'read_items',
       title: 'Read what arrived',
       description: "Reads items the user's other devices sent with dropit: full text, pictures to look at, small text files. Other files are saved into the Downloads/dropit folder and the path is given. "
-        + 'Without `ids` it reads the last thing sent, with everything that was sent together, for requests such as "look at the screenshot I just sent".',
+        + 'Without `ids` it reads the last thing sent from any device, with everything that was sent together, for requests such as "look at the screenshot I just sent". '
+        + 'If the user names the device it came from ("the link from my phone"), call list_recent first and give the `ids` of what came from that device.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -6155,13 +6156,13 @@ if(document.body.dataset.step!=='done'){const step=document.body.dataset.step;(a
     {
       name: 'send_to_devices',
       title: 'Send to my devices',
-      description: "Sends text, a link or files from this computer to the user's own other devices with dropit, such as their phone. Only when the user asks for it.",
+      description: "Sends text, a link or files from this computer to the user's own other devices with dropit, such as their phone. Only when the user asks for it. If the user names a device or a kind of device (\"to my phone\"), always fill `to`: without it, everything goes to all of their devices.",
       inputSchema: {
         type: 'object',
         properties: {
           text: { type: 'string', description: 'The text or link' },
           files: { type: 'array', items: { type: 'string' }, maxItems: SEND_MAX, description: 'Full paths of files on this computer' },
-          to: { type: 'string', description: "One device by its name. Leave out for all of the user's devices" },
+          to: { type: 'string', description: "One device, as the user named it: its name, or a word such as phone. Leave out only when the user named none: it then goes to all of their devices" },
         },
         additionalProperties: false,
       },
