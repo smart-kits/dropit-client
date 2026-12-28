@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "dropit",
   "display_name": "dropit",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Look at what you just sent from your phone, and send text, links and files to your devices.",
   "author": {
     "name": "smart-kits",

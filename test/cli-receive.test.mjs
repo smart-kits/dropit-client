@@ -17,6 +17,7 @@ process.env.HOME = HOME;
 process.env.USERPROFILE = HOME;
 process.env.DROPIT_LANG = 'en';
 const C = require('../cli/dropit');
+const { DROPIT_MCP: M } = require('../plugin/server.cjs');
 
 let pass = 0, fail = 0;
 const out = process.stdout.write.bind(process.stdout);
@@ -47,6 +48,36 @@ async function running(items, files, fn) {
 }
 const pulls = (asked) => asked.filter((p) => p.startsWith('/v1/pull'));
 const good = () => new Response(new Uint8Array(4));
+
+// ── A pull that fails is made again by itself: the connection that brought the push is still open, so nothing else would (1.4.0 waited for the next push) ──
+{
+  const waits = [...C.SYNC_RETRY_MS], sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  C.SYNC_RETRY_MS.splice(0, 4, 20, 40, 60, 80);
+  const agentsFile = path.join(HOME, '.config', 'dropit', 'agents.json'), offline = path.join(path.dirname(agentsFile), 'agent', 'offline.json');
+  await running([text(1, 'late')], good, async (asked, said) => {
+    const answer = globalThis.fetch, dir = dirOf(), state = { ...stateOf(), ctx: { agentsFile } };
+    let down = 3;
+    globalThis.fetch = async (u) => { if (down-- > 0) { asked.push('failed'); throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'UND_ERR_CONNECT_TIMEOUT' } }); } return answer(u); };
+    await C.pullInto(dir, state);
+    const note = JSON.parse(fs.readFileSync(offline, 'utf8'));
+    ok('no network when the push comes: the page of an AI app can say since when', note.me === 'd_me' && note.pid === process.pid && Date.now() - note.since < 5000 && M.offlineHere() === note.since, JSON.stringify(note));
+    for (let i = 0; i < 100 && !fs.readdirSync(dir).length; i++) await sleep(20);
+    ok('…and it is fetched without another push, once the network is back', fs.readdirSync(dir).join() === '2026-12-16-1.md' && asked.filter((x) => x === 'failed').length === 3, `${fs.readdirSync(dir)} ${asked}`);
+    await sleep(200);
+    ok('…a long outage is one line, and nothing is left behind', said.filter((l) => /^Pull failed/.test(l)).length === 1 && !fs.existsSync(offline) && M.offlineHere() === null && !state.pullTimer && state.pullFails === 0, said.join('|'));
+    const n = asked.length; await sleep(300);
+    ok('…then no more pulls', asked.length === n, asked.join());
+  });
+  await running([], good, async (asked) => {
+    globalThis.fetch = async () => { asked.push('busy'); return new Response(JSON.stringify({ error: 'SERVICE_BUSY', retry_after: 1 }), { status: 503, headers: { 'content-type': 'application/json' } }); };
+    const state = { ...stateOf(), ctx: { agentsFile } };
+    await C.pullInto(dirOf(), state); await sleep(500);
+    ok('never sooner than the service asked for', asked.length === 1 && state.pullTimer, asked.join());
+    clearTimeout(state.pullTimer); fs.rmSync(offline, { force: true });
+  });
+  C.SYNC_RETRY_MS.splice(0, 4, ...waits);
+  ok('the waits: 2 s, 15 s, a minute, then every five', waits.join() === '2000,15000,60000,300000', waits.join());
+}
 
 await running([text(1), file(2)], good, async (asked, said) => {
   const dir = dirOf(), state = stateOf();

@@ -8,7 +8,7 @@
  */
 'use strict';
 
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 
 // mcp:begin v1
 /**
@@ -419,6 +419,10 @@ const DROPIT_MCP = (() => {
       }).sort((x, y) => y.at - x.at);
     } catch { return []; }                             // nothing was processed here
   }
+  /** Since when the background program can't reach the service; null when it can, or doesn't run */
+  function offlineHere(cfg = load()) {
+    try { const o = JSON.parse(fs.readFileSync(ownFile('agent', 'offline.json'), 'utf8')); return o.me === cfg.device_id && Number.isFinite(o.since) && alive(o.pid) ? o.since : null; } catch { return null; }
+  }
   const alive = (pid) => { try { return Number.isInteger(pid) && process.kill(pid, 0); } catch (e) { return e.code === 'EPERM'; } };
   /** item number → what became of it, the finished ones first when several rules had it */
   function handledHere(cfg) {
@@ -787,12 +791,12 @@ const DROPIT_MCP = (() => {
 
   const PROGRESS = {
     en: {
-      title: 'Automatic processing', none: 'Nothing has been processed yet. New items appear here.', off: 'Automatic processing is off. Once it is turned on, its progress appears here.', lost: 'The connection to dropit has ended. Restart the app to go on.',
+      title: 'Automatic processing', none: 'Nothing has been processed yet. New items appear here.', off: 'Automatic processing is off. Once it is turned on, its progress appears here.', lost: 'The connection to dropit has ended. Restart the app to go on.', offline: 'dropit can’t be reached since {at}. It keeps trying and then fetches what arrived meanwhile.',
       older: 'A newer panel is open.', from: 'from {n}', running: 'Processing · {t}', done: 'Done · {at} · took {t}', failed: 'Failed · {at}', skipped: 'Not processed · {at}', see: 'Show result', hide: 'Hide result', open: 'Open result', gone: 'The result file is no longer there.',
       sec: '{n} s', min: '{n} min', and: ', ', what: { picture: ['1 picture', '{n} pictures'], video: ['1 video', '{n} videos'], audio: ['1 audio file', '{n} audio files'], file: ['1 file', '{n} files'], link: ['1 link', '{n} links'], text: ['1 text', '{n} texts'] },
     },
     zh: {
-      title: '自动处理', none: '还没有处理过内容。有新内容时会显示在这里。', off: '自动处理未开启。开启后，处理进展会显示在这里。', lost: '与 dropit 的连接已断开，请重新打开应用。',
+      title: '自动处理', none: '还没有处理过内容。有新内容时会显示在这里。', off: '自动处理未开启。开启后，处理进展会显示在这里。', lost: '与 dropit 的连接已断开，请重新打开应用。', offline: '自 {at} 起无法连接 dropit 服务，正在自动重试。恢复后会补收期间的内容。',
       older: '进展已在新的面板中显示。', from: '来自 {n}', running: '正在处理 · {t}', done: '已完成 · {at} · 用时 {t}', failed: '处理失败 · {at}', skipped: '未处理 · {at}', see: '查看结果', hide: '收起结果', open: '打开结果', gone: '结果文件已不在原位置。',
       sec: '{n} 秒', min: '{n} 分钟', and: '、', what: { picture: ['1 张图片', '{n} 张图片'], video: ['1 个视频', '{n} 个视频'], audio: ['1 段音频', '{n} 段音频'], file: ['1 个文件', '{n} 个文件'], link: ['1 条链接', '{n} 条链接'], text: ['1 段文字', '{n} 段文字'] },
     },
@@ -808,7 +812,7 @@ const DROPIT_MCP = (() => {
 function draw(box,items,W,now,act){const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e},put=(s,o)=>s.replace(/\\{(\\w+)\\}/g,(_,k)=>o[k]);
 const span=(ms)=>{const s=Math.max(1,Math.round(ms/1000));return s<90?put(W.sec,{n:s}):put(W.min,{n:Math.round(s/60)})},two=(n)=>String(n).padStart(2,'0');
 const clock=(ms)=>{const d=new Date(ms),t=two(d.getHours())+':'+two(d.getMinutes());return d.toDateString()===new Date(now).toDateString()?t:(d.getMonth()+1)+'-'+two(d.getDate())+' '+t};
-const have=new Map([...box.children].map((li)=>[li.dataset.id,li]));
+draw.clock=clock;const have=new Map([...box.children].map((li)=>[li.dataset.id,li]));
 items.forEach((n,k)=>{let li=have.get(n.id);have.delete(n.id);if(!li){li=el('li');li.dataset.id=n.id;li.append(el('i'),el('div','what'),el('div','how'))}
 li.className=n.state;const kinds=Object.keys(W.what).filter((x)=>n.what[x]>0).map((x)=>put(W.what[x][n.what[x]===1?0:1],{n:n.what[x]})).join(W.and);
 const a=li.children[1],one=kinds+(n.title?' · '+n.title:'');if(a.textContent!==one){a.textContent=one;a.title=n.title||''}
@@ -976,7 +980,7 @@ const have=new Map([...box.querySelectorAll('input')].map((i)=>[i.value,i]));for
 for(const d of r.devices)if(!have.has(d.id)){const l=document.createElement('label'),i=document.createElement('input'),n=document.createElement('span');l.className='opt';i.type='checkbox';i.name='device';i.value=d.id;i.checked=all;n.textContent=d.name;l.append(i,n);box.append(l)}
 say.hidden=r.devices.length>0;say.textContent=say.dataset.none};more.onclick=list;list()}
 ${DRAW}
-if($('#recent')){const box=$('#recent'),W=${JSON.stringify(PROGRESS).replace(/</g, '\\u003c')}[box.dataset.lang];(async function again(){try{const r=await(await fetch(here+'recent')).json();draw(box.querySelector('ul'),r.items,W,r.now,(n)=>({words:W.open,go:async()=>{let a;try{a=await(await fetch(here+'open',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:n.id})})).json()}catch{a={}}box.querySelector('.bad').textContent=a.ok?'':a.error||W.gone}}))}catch{return}setTimeout(again,3000)})()}
+if($('#recent')){const box=$('#recent'),W=${JSON.stringify(PROGRESS).replace(/</g, '\\u003c')}[box.dataset.lang];(async function again(){try{const r=await(await fetch(here+'recent')).json();const off=box.querySelector('.off');off.hidden=!r.offline;draw(box.querySelector('ul'),r.items,W,r.now,(n)=>({words:W.open,go:async()=>{let a;try{a=await(await fetch(here+'open',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:n.id})})).json()}catch{a={}}box.querySelector('.bad').textContent=a.ok?'':a.error||W.gone}}));if(r.offline)off.textContent=W.offline.replace('{at}',draw.clock(r.offline))}catch{return}setTimeout(again,3000)})()}
 if(document.body.dataset.step!=='done'){const step=document.body.dataset.step;let lost=0;(async function look(){await new Promise((r)=>setTimeout(r,/-wait$/.test(step)?400:1500));try{const r=await(await fetch(here+'state')).json();lost=0;if(r.step!==step)return location.reload()}catch{if(++lost>2){const w=$('#wait');if(w)w.textContent=document.body.dataset.over;return}}look()})()}`;
 
   /** The name of the app that asked, the way it stands in a sentence */
@@ -1028,7 +1032,7 @@ ${use ? `<p class="dim">${esc([agentName(use, s.app) !== use.label && a.through(
     // Opened by its own summary first, so one stray click does not disconnect anything
     const leave = !got ? '' : `<section><details class="leave"><summary><span class="more">${t.leave.title}</span></summary><h2>${t.leave.title}</h2><p>${t.leave.why}</p><p class="dim">${t.leave.first}</p><p class="bad" role="alert"></p><button class="quiet" type="button" data-act="leave">${t.leave.go}</button></details></section>`;
     // What went on lately, kept up to date while the page is open. Not on the way in, where there is nothing yet
-    const recent = got && progressHere().length ? `<section id="recent" data-lang="${lang}"><h2>${a.recent}</h2><ul class="notes"></ul><p class="bad" role="alert"></p></section>` : '';
+    const recent = got && (progressHere().length || offlineHere()) ? `<section id="recent" data-lang="${lang}"><h2>${a.recent}</h2><p class="dim off" role="status" hidden></p><ul class="notes"></ul><p class="bad" role="alert"></p></section>` : '';
     return s.joinedNow ? `<h1>${t.done}</h1>${gone(s, t)}${s.joined ? `<p>${esc(t.added(s.joined))}</p>` : ''}${s.goesOn ? `<p>${esc(a.still(app))}</p>` : ''}<section><h2>${a.title}</h2>${inside}</section>` : `<h1>${a.title}</h1>${inside}${recent}${leave}`;
   }
 
@@ -1249,7 +1253,7 @@ ${s.old ? `<p role="status">${t.add.old}</p>` : `<div class="qr">${QR_SVG(s.link
       if (req.method === 'GET' && !act) return answer(200, 'text/html', pageHtml(s, t, lang, nonce));
       if (req.method === 'GET' && act === 'state') return answer(200, 'application/json', JSON.stringify({ step: viewOf(s) }));
       if (req.method === 'GET' && act === 'devices' && viewOf(s) === 'auto-yes') return answer(200, 'application/json', JSON.stringify(await listed().then((devices) => ({ devices }), () => ({ error: true }))));
-      if (req.method === 'GET' && act === 'recent' && s.step === 'auto') return answer(200, 'application/json', JSON.stringify({ items: progressHere().slice(0, 10).map(shownNote), now: Date.now() }));
+      if (req.method === 'GET' && act === 'recent' && s.step === 'auto') return answer(200, 'application/json', JSON.stringify({ items: progressHere().slice(0, 10).map(shownNote), offline: offlineHere(), now: Date.now() }));
       if (req.method !== 'POST' || !Object.hasOwn(acts, act)) return answer(404, 'text/plain', 'Not found');
       if (req.headers.origin !== `http://${host}` || !/^application\/json/i.test(req.headers['content-type'] ?? '')) return answer(403, 'text/plain', 'Forbidden');
       const parts = [];
@@ -1611,10 +1615,10 @@ const post=(m)=>parent.postMessage({jsonrpc:'2.0',...m},'*'),ask=(method,params)
 const tool=(args)=>ask('tools/call',{name:'progress_items',arguments:args}).then((r)=>{if(!r||r.isError||!r.structuredContent)throw new Error('no');return r.structuredContent});
 function look(c){if(!c)return;if(c.locale)W=W0[/^zh/i.test(c.locale)?'zh':'en'];const r=document.documentElement;if(c.theme)r.style.colorScheme=c.theme;for(const [k,v] of Object.entries((c.styles&&c.styles.variables)||{}))if(/^--[\\w-]+$/.test(k)&&v)r.style.setProperty(k,v);if(c.displayMode)r.dataset.mode=c.displayMode;const i=c.safeAreaInsets;if(i)document.body.style.padding=[i.top,i.right,i.bottom,i.left].map((n)=>Math.max(12,Number(n)||0)+'px').join(' ');show()}
 function show(){$('h1').textContent=W.title;const say=$('#say'),items=last?last.items:[],inline=document.documentElement.dataset.mode!=='fullscreen';say.textContent=old?W.older:fails>2?W.lost:!last?'':items.length?'':last.on?W.none:W.off;say.hidden=!say.textContent;
-draw($('.notes'),old?[]:items.slice(0,inline?5:30),W,Date.now()+(last?last.skew:0),(n)=>({words:open===n.id?W.hide:W.see,go:(li)=>result(n,li)}));size()}
+draw($('.notes'),old?[]:items.slice(0,inline?5:30),W,Date.now()+(last?last.skew:0),(n)=>({words:open===n.id?W.hide:W.see,go:(li)=>result(n,li)}));if(!old&&fails<3&&last&&last.offline){say.textContent=W.offline.replace('{at}',draw.clock(last.offline));say.hidden=false}size()}
 async function result(n,li){const was=li.querySelector('pre');for(const p of document.querySelectorAll('pre'))p.remove();if(was){open=null;return show()}open=n.id;const p=document.createElement('pre');p.tabIndex=0;p.textContent='…';li.append(p);show();try{p.textContent=(await tool({result:n.id})).result||W.gone}catch{p.textContent=W.gone}size()}
 let tall=0;function size(){const h=Math.max(1,Math.ceil(document.body.getBoundingClientRect().height));if(h!==tall){tall=h;post({method:'ui/notifications/size-changed',params:{height:h}})}}
-async function turn(){clearTimeout(timer);if(old)return;if(document.visibilityState!=='hidden'){try{const r=await tool({});last={items:r.items,on:r.on,skew:r.now-Date.now()};fails=0}catch{fails++}show()}
+async function turn(){clearTimeout(timer);if(old)return;if(document.visibilityState!=='hidden'){try{const r=await tool({});last={items:r.items,on:r.on,offline:r.offline,skew:r.now-Date.now()};fails=0}catch{fails++}show()}
 const busy=last&&last.items.some((n)=>n.state==='running'||Date.now()+last.skew-(n.ended||0)<120000);timer=setTimeout(turn,fails>2?15000:busy?2000:3000)}
 setInterval(()=>{if(!old&&last&&last.items.some((n)=>n.state==='running'))show()},1000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='hidden')turn()});
 let air=null;try{air=new BroadcastChannel('dropit-progress');air.onmessage=(e)=>{if(!me||!e.data||!(e.data.at>0))return;if(e.data.at>me)  {old=true;show()}else if(e.data.at<me)air.postMessage({at:me})}}catch{}
@@ -1643,7 +1647,7 @@ pre{margin:6px 0 2px;padding:10px 12px;max-height:320px;overflow:auto;border:1px
     ui: () => true, offline: true,
     async run(cfg) {
       const all = progressHere(cfg), count = (s) => all.filter((n) => n.state === s).length;
-      return { ...text(`The view is open and updates itself; the user sees it. ${isOn() ? `Automatic processing is on: ${count('running')} in progress, ${count('done')} done recently.` : 'Automatic processing is off at the moment.'} No further call is needed.`) };
+      return { ...text(`The view is open and updates itself; the user sees it. ${isOn() ? `Automatic processing is on: ${count('running')} in progress, ${count('done')} done recently.` : 'Automatic processing is off at the moment.'}${offlineHere(cfg) ? ' At the moment this computer can not reach the service; it keeps trying and then fetches what arrived meanwhile.' : ''} No further call is needed.`) };
     },
   };
   /** For the view only: apps that show views don't give it to the AI. Reads this computer's own notes, opens nothing, changes nothing */
@@ -1658,7 +1662,7 @@ pre{margin:6px 0 2px;padding:10px 12px;max-height:320px;overflow:auto;border:1px
     async run(cfg, args) {
       const all = progressHere(cfg);
       if (args.result != null) { const n = all.find((x) => x.id === args.result && x.file); return { ...text('For the view.'), structuredContent: { result: (n && resultText(n)) ?? null } }; }
-      return { ...text('For the view.'), structuredContent: { items: all.slice(0, 30).map(shownNote), on: isOn(), now: Date.now() } };
+      return { ...text('For the view.'), structuredContent: { items: all.slice(0, 30).map(shownNote), on: isOn(), offline: offlineHere(cfg), now: Date.now() } };
     },
   };
 
@@ -1930,7 +1934,7 @@ pre{margin:6px 0 2px;padding:10px 12px;max-height:320px;overflow:auto;border:1px
     server.stop();
   }
 
-  return { serve, createServer, openPage, openInBrowser, sameUser, autoBy, realNode, appAbove, appOf, join, toolList, fileToSend, safeName, pickDevice, fingerprint, deviceName, nameSelf, contentSum, quoted, qrMatrix, progressHere, INSTRUCTIONS };
+  return { serve, createServer, openPage, openInBrowser, sameUser, offlineHere, autoBy, realNode, appAbove, appOf, join, toolList, fileToSend, safeName, pickDevice, fingerprint, deviceName, nameSelf, contentSum, quoted, qrMatrix, progressHere, INSTRUCTIONS };
 })();
 // mcp:end
 
