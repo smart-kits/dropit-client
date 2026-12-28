@@ -226,7 +226,7 @@
     <string name="add_expired">这个码已过期</string>
     <string name="add_new_code">换一个码</string>
     <string name="add_full">%1$d 个名额都用上了。选一台让新设备替换：</string>
-    <string name="add_ai">连接 AI 应用不占设备名额，也不会替换任何设备。</string>
+    <string name="add_ai">在线连接的 ChatGPT、Claude 不占设备名额；电脑上的 AI 应用和这台电脑合计为一台设备。</string>
     <string name="add_change">换一台</string>
     <string name="add_replaces">替换 %1$s</string>
     <string name="add_joined">%1$s 已加入</string>

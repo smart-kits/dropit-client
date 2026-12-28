@@ -31,6 +31,13 @@
     <string name="seen_now">刚刚</string>
     <string name="seen_yesterday">昨天</string>
     <string name="seen_long">很久没上线</string>
+    <string name="target_all_devices">全部设备</string>
+    <string name="target_names_more">%1$s 等 %2$d 台</string>
+    <string name="goes_to">将投给 %1$s</string>
+    <string name="went_to">✓ 已投给 %1$s · %2$s</string>
+    <string name="next_goes_to">下次仍投给 %1$s</string>
+    <string name="make_default">改为默认</string>
+    <string name="default_kept">已改为默认</string>
     <string name="target_all">全部</string>
     <plurals name="target_count">
         <item quantity="other">%1$d 台</item>

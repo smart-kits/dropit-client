@@ -9,7 +9,7 @@ import {
   fileNameOf, MENUS, FILE_EXT, groupsFor, leftOver, resumeGroups, pool, fileTimeout, intentOf, mb, fileSize, errorText, safeLink, upgradeLink, deviceFullHelp, endpointList, isPdf, seqRange, openableLink, hostOf, fileSizeWall, goneWall, paymentsOff, nearLine, keepNotes } from '../extension/payload.js';
 import { STRINGS } from '../extension/i18n.js';
 import * as P from '../extension/pow.js';
-import { accountTag, deviceSuffix, reconcile, toValue, canChoose, withDeviceCount, destLine, inListOrder, shortTarget } from '../extension/targets.js';
+import { accountTag, deviceSuffix, reconcile, toValue, canChoose, withDeviceCount, destLine, namesLine, inListOrder, shortTarget } from '../extension/targets.js';
 import * as R from '../extension/receive.js';
 import { forgetToken, tooLarge } from '../extension/api.js';
 import { pruneRecent, recentList, remember, RECENT_KEY } from '../extension/recent.js';
@@ -723,6 +723,7 @@ eq('fileSize', [fileSize(11), fileSize(14 * 1024), fileSize(2.34 * 1048576)], ['
     const e = R.entryOf({ seq: 12, device_id: 'd', kind: 'url', raw: bad }, at);
     ok(`RV2 a "url" that is not http(s) is plain text: ${bad.slice(0, 20)}`, e.kind === 'text' && e.host === undefined && openableLink(e.text) === null);
   }
+  eq('RV2 what the sender wrote beside it is kept, an empty one is not', ['  ask Tom  ', ' ', 7].map((note) => R.entryOf({ seq: 12, device_id: 'd', kind: 'text', raw: 'a', meta: { note } }, at).note), ['ask Tom', undefined, undefined]);
   const file = R.entryOf({ seq: 13, device_id: 'd_m', kind: 'file', raw: '', url: 'https://x/v1/files/13?sig=1', bytes: 2048, meta: { filename: 'a b.pdf', mime: 'application/pdf' } }, at);
   eq('RV2 file: name, type and size; its short-lived download link is not kept', [file.kind, file.label, file.mime, file.bytes, 'url' in file], ['file', 'a b.pdf', 'application/pdf', 2048, false]);
   const img = R.entryOf({ seq: 14, device_id: 'd_m', kind: 'image', raw: '', meta: { filename: 'p.png', mime: 'image/png' } }, at);
@@ -1086,7 +1087,8 @@ eq('fileSize', [fileSize(11), fileSize(14 * 1024), fileSize(2.34 * 1048576)], ['
   for (const [lang, t] of Object.entries(STRINGS)) {
     const long = t.deviceName('P'.repeat(300)), cjk = t.deviceName('平台'.repeat(100));
     ok(`I-09 ${lang} a long platform gives a name of at most 48 characters`, Array.from(long).length <= 48 && Array.from(cjk).length <= 48, `${Array.from(long).length}/${Array.from(cjk).length}`);
-    ok(`I-09 ${lang} a cut name ends in …, a normal one is untouched`, long.endsWith('…') && t.deviceName('MacIntel').endsWith('MacIntel'));
+    ok(`I-09 ${lang} a cut name ends in …, a normal one is untouched`, long.endsWith('…') && t.deviceName('FreeBSD amd64').endsWith('FreeBSD amd64'));
+    eq(`I-09 ${lang} the system is named in words anyone knows`, ['MacIntel', 'Win32', 'Linux x86_64'].map((p) => t.deviceName(p).split(' · ')[1]), ['Mac', 'Windows', 'Linux']);
   }
   // I-10: signing out asks twice; a removed browser keeps what was typed
   ok('I-10 sign out: the menu item opens a confirmation screen; only its Sign out button signs out', /\$\('unpair'\)\.onclick = signoutOpen;/.test(popup) && /\$\('so-go'\)\.onclick = async \(\) => \{[\s\S]*?api\('DELETE'/.test(popup) && !/unpairArmed/.test(popup));
@@ -1127,7 +1129,7 @@ eq('fileSize', [fileSize(11), fileSize(14 * 1024), fileSize(2.34 * 1048576)], ['
   ok('A: the bottom is the devices icon + the text + a small chevron', /class="ic dv" data-icon="devices"/.test(html) && /id="dest"/.test(html) && /\.more \.dn svg\.i \{ width: 10px; height: 10px/.test(css));
   ok('A: Send about 60px, where-to 32px in the 92px block, the touch zone does not reach up', /\.send \{\s*flex: 1; min-height: 56px/.test(css) && /\.more \{[^}]*height: 32px/.test(css) && /\.more::before \{ content: ""; position: absolute; inset: 0 0 -4px; \}/.test(css) && /\.split \{[^}]*min-height: 92px/.test(css));
   ok('A: a failed card has Try again, and "Send to all this time" only when the chosen devices are gone', /\$\('send-all'\)\.hidden = err\?\.code !== 'TARGET_UNAVAILABLE'/.test(popup) && /id="send-all"/.test(html) && /state\.pick = null; \$\('send-form'\)\.requestSubmit\(\)/.test(popup));
-  ok('A: sending shows the ring and "Sending…", sent shows ✓ and goes back after 1.5 s', /sendFace\(on \? 'sending' : ''\)/.test(popup) && /setTimeout\(\(\) => sendFace\(''\), 1500\)/.test(popup));
+  ok('A: sending shows the ring and "Sending…", sent shows ✓ and goes back after 1.5 s', /sendFace\(on \? 'sending' : ''\)/.test(popup) && /if \(face === 'sent'\) sentTimer = setTimeout\(\(\) => \{[^\n]*sendFace\(''\); drawTargets\(\); \}, 1500\)/.test(popup));
 }
 
 // V-01..V-05 · look fixes after the first browser pass
@@ -1140,12 +1142,15 @@ eq('fileSize', [fileSize(11), fileSize(14 * 1024), fileSize(2.34 * 1048576)], ['
   const fits = (n) => (text) => [...text].length <= n;
   for (const [lang, t] of Object.entries(STRINGS)) {
     eq(`V-02 ${lang} everyone`, destLine(null, names, t, fits(1)), t.targetAll);
-    ok(`V-02 ${lang} two names that fit stay names; when they do not it is the count, never a cut name`, destLine(['mac', 'pixel'], names, t, fits(40)) === `Mac${t.targetSep}Pixel` && destLine(['mac', 'pixel'], names, t, fits(lang === 'en' ? 9 : 5)) === t.targetN(2) && !destLine(['mac', 'pixel'], names, t, fits(5)).includes('…'));
+    ok(`V-02 ${lang} one name that fits is written; two are how many, also where both would fit`, destLine(['mac'], names, t, fits(40)) === 'Mac' && destLine(['mac', 'pixel'], names, t, fits(40)) === t.targetN(2));
     eq(`V-02 ${lang} one name that does not fit: the count`, destLine(['mac'], names, t, fits(2)), [...t.targetN(1)].length <= 2 ? t.targetN(1) : '1');
     eq(`V-02 ${lang} three: the count`, destLine(['mac', 'pixel', 'ipad'], names, t, fits(99)), t.targetN(3));
   }
-  eq('V-03 English joins with ", ", Chinese with 「、」', [destLine(['mac', 'ipad'], names, STRINGS.en, fits(40)), destLine(['mac', 'ipad'], names, STRINGS.zh, fits(40))], ['Mac, iPad', 'Mac、iPad']);
-  eq('V-04 the order is the device list\'s, however it was picked', [destLine(['ipad', 'mac'], names, STRINGS.en, fits(40)), shortTarget(['ipad', 'mac'], names, STRINGS.en)], ['Mac, iPad', 'Mac, iPad']);
+  eq('V-03 English joins with ", ", Chinese with 「、」', [namesLine(['mac', 'ipad'], names, STRINGS.en), namesLine(['mac', 'ipad'], names, STRINGS.zh)], ['Mac, iPad', 'Mac、iPad']);
+  eq('V-04 the order is the device list\'s, however it was picked', [namesLine(['ipad', 'mac'], names, STRINGS.en), shortTarget(['ipad', 'mac'], names, STRINGS.en)], ['Mac, iPad', 'Mac, iPad']);
+  eq('the line that names them: every device · more than three · one that is not known', [namesLine(null, names, STRINGS.zh), namesLine(['mac', 'pixel', 'ipad', 'tv'], new Map([...names, ['tv', 'TV']]), STRINGS.en), namesLine(['mac', 'gone'], names, STRINGS.zh)], ['全部设备', 'Mac, Pixel, iPad and 1 more', '2 台']);
+  const two = new Map([['a', 'Obsidian · MacBook-Pro'], ['b', 'CLI · MacBook-Pro'], ['c', 'CLI · mini']]);
+  eq('a long name: the app it is, unless two devices start the same', ['a', 'b'].map((id) => destLine([id], two, STRINGS.zh, fits(9))), ['Obsidian', '1 台']);
   eq('icon: when even the count does not fit, just the number', destLine(['mac', 'pixel'], names, STRINGS.en, fits(1)), '2');
   eq('V-04 inListOrder: unknown ids last', inListOrder(['x', 'ipad', 'mac'], ['mac', 'pixel', 'ipad']), ['mac', 'ipad', 'x']);
   ok('V-02 the popup asks the real room (canvas) before it writes names', /measure\.measureText\(text\)\.width/.test(popup) && /destLine\(to, targets\.names, t, destFits\)/.test(popup));

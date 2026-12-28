@@ -33,6 +33,13 @@
     <string name="seen_now">just now</string>
     <string name="seen_yesterday">yesterday</string>
     <string name="seen_long">long offline</string>
+    <string name="target_all_devices">all devices</string>
+    <string name="target_names_more">%1$s and others (%2$d devices)</string>
+    <string name="goes_to">Goes to %1$s</string>
+    <string name="went_to">✓ Sent to %1$s · %2$s</string>
+    <string name="next_goes_to">Next one still goes to %1$s</string>
+    <string name="make_default">Make default</string>
+    <string name="default_kept">This is the default now</string>
     <string name="target_all">All</string>
     <plurals name="target_count">
         <item quantity="one">%1$d device</item>

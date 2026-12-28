@@ -81,19 +81,26 @@ export function inListOrder(ids, order) {
 }
 
 /**
- * The bottom of the Send block (written next to the devices icon), whole or not at all: "All" · "Mac, Pixel" · "3 devices". Names are never cut: when the
- * line does not fit (`fits(text)`), it says how many devices instead.
+ * The bottom of the Send block (written next to the devices icon): "All" · "Mac" · "2 devices". A name is never cut in the middle: "Obsidian · MacBook-Pro"
+ * that does not fit (`fits(text)`) is "Obsidian", unless another device starts the same; then, and for several devices (the line under the box
+ * names those), it says how many.
  */
 export function destLine(to, names, t, fits) {
   if (!to) return t.targetAll;
-  const ordered = inListOrder(to, [...names.keys()]);
-  const known = ordered.map((id) => names.get(id)).filter(Boolean);
-  if (ordered.length <= 2 && known.length === ordered.length) {
-    const full = known.join(t.targetSep);
-    if (fits(full)) return full;
-  }
-  const count = t.targetN(ordered.length);
-  return fits(count) ? count : String(ordered.length);          // not even "2 devices" fits: just the number, next to the icon
+  const only = to.length === 1 && names.get(to[0]);
+  if (only && fits(only)) return only;
+  const head = only && only.split(' · ')[0];
+  if (head && fits(head) && [...names.values()].filter((n) => n.split(' · ')[0] === head).length < 2) return head;
+  const count = t.targetN(to.length);
+  return fits(count) ? count : String(to.length);          // not even "2 devices" fits: just the number, next to the icon
+}
+
+/** Devices by name, for a line of its own: up to three names, then how many more; only how many when one of them is not known. null = every device */
+export function namesLine(to, names, t) {
+  if (!to) return t.allDevices;
+  const known = inListOrder(to, [...names.keys()]).map((id) => names.get(id)).filter(Boolean);
+  if (known.length !== to.length) return t.targetN(to.length);
+  return known.length <= 3 ? known.join(t.targetSep) : t.andMore(known.slice(0, 3), known.length - 3);
 }
 
 /**

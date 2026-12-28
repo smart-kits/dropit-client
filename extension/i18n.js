@@ -2,10 +2,11 @@
  * Interface text. English by default; Simplified Chinese when the browser's UI language is Chinese.
  * The manifest's name, description and shortcut descriptions are localized separately, in _locales/.
  */
-/** The name this browser gives itself: the platform text is cut so the whole name stays short (48 characters, Chinese or Latin alike) */
+/** The name this browser gives itself: the system in words anyone knows (`MacIntel` is what every Mac says, whatever its chip), cut so the whole name stays short (48 characters, Chinese or Latin alike) */
 const NAME_MAX = 48;
 const clipDeviceName = (platform) => {
-  const chars = Array.from(String(platform ?? '').replace(/\s+/g, ' ').trim());
+  const said = String(platform ?? '').replace(/\s+/g, ' ').trim();
+  const chars = Array.from(said.replace(/^Mac(Intel|ARM|PPC)?$/i, 'Mac').replace(/^Win(32|64)$/i, 'Windows').replace(/^Linux .*$/i, 'Linux'));
   return chars.length > NAME_MAX - 12 ? `${chars.slice(0, NAME_MAX - 13).join('')}…` : chars.join('');
 };
 
@@ -118,7 +119,14 @@ const EN = {
   holdLine: (s) => `Wait before sending: ${s} s`, holdHint: 'After a right-click or the shortcut: time to add a note',
   sendingOf: (i, n) => `Sending ${i} of ${n}…`,
   sentLine: (seqs, time) => `✓ Sent ${seqs} · ${time}`,
-  sentTo: (seqs, to) => `✓ Sent ${seqs} · → ${to}`,
+  // Two or more devices to choose from: where it went by name, and where the next one goes when that is somewhere else
+  sentTo: (to, time) => `✓ Sent to ${to} · ${time}`,
+  allDevices: 'all devices',
+  andMore: (names, n) => `${names.join(', ')} and ${n} more`,
+  willGo: (to) => `Goes to ${to}`,
+  nextGoes: (to) => `Next one still goes to ${to}`,
+  makeDefault: 'Make default',
+  nowDefault: 'This is the default now',
   partlySent: (done, n, msg) => `${done} of ${n} sent; the rest: ${msg}`,
   grantOpened: (host) => `Asked to read files from ${host} — answer in the small window`,
   photoShrink: 'Photos over 2 MB are made smaller first; date, place and camera details are kept.', photoOriginal: 'Photos go as they are.',
@@ -166,7 +174,7 @@ const EN = {
   pairLeft: (left) => `Valid for ${left}`,
   pairExpired: 'This code expired.',
   pairFull: (limit) => `All ${limit} device slots are in use. The new device takes the place of`,
-  pairAi: 'Connecting an AI app takes no device slot and replaces nothing.',
+  pairAi: 'ChatGPT and Claude connected online take no device slot. AI apps on a computer count together with that computer as one device.',
   deviceJoined: (name) => `The new device joined: ${name}`,
   deviceJoinedReplacing: (name, old) => `The new device joined: ${name}, in place of “${old}”`,
   removeDevice: (name) => `Remove ${name}`,
@@ -358,7 +366,13 @@ const ZH = {
   holdLine: (s) => `投递前停留：${s} 秒`, holdHint: '右键或快捷键投递后停留片刻，可附加说明',
   sendingOf: (i, n) => `正在投递 ${i}/${n}…`,
   sentLine: (seqs, time) => `✓ 已投递 ${seqs} · ${time}`,
-  sentTo: (seqs, to) => `✓ 已投递 ${seqs} · → ${to}`,
+  sentTo: (to, time) => `✓ 已投给 ${to} · ${time}`,
+  allDevices: '全部设备',
+  andMore: (names, n) => `${names.join('、')} 等 ${names.length + n} 台`,
+  willGo: (to) => `将投给 ${to}`,
+  nextGoes: (to) => `下次仍投给 ${to}`,
+  makeDefault: '改为默认',
+  nowDefault: '已改为默认',
   partlySent: (done, n, msg) => `已投递 ${done}/${n} 项，其余失败：${msg}`,
   grantOpened: (host) => `需要允许读取 ${host} 的文件，请在弹出的小窗口里确认`,
   photoShrink: '大于 2 MB 的照片会先压缩，保留拍摄信息。', photoOriginal: '照片按原图发送。',
@@ -402,7 +416,7 @@ const ZH = {
   pairLeft: (left) => `${left} 内有效`,
   pairExpired: '这个配对码过期了。',
   pairFull: (limit) => `${limit} 台设备的名额已满，新设备加入时替换`,
-  pairAi: '连接 AI 应用不占设备名额，也不会替换任何设备。',
+  pairAi: '在线连接的 ChatGPT、Claude 不占设备名额；电脑上的 AI 应用和这台电脑合计为一台设备。',
   deviceJoined: (name) => `新设备已加入：${name}`,
   deviceJoinedReplacing: (name, old) => `新设备已加入：${name}，替换了「${old}」`,
   removeDevice: (name) => `移除 ${name}`,

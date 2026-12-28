@@ -242,7 +242,7 @@
     <string name="add_expired">This code has expired</string>
     <string name="add_new_code">New code</string>
     <string name="add_full">All %1$d slots are in use. Pick the device the new one replaces:</string>
-    <string name="add_ai">Connecting an AI app takes no device slot and replaces nothing.</string>
+    <string name="add_ai">ChatGPT and Claude connected online take no device slot. AI apps on a computer count together with that computer as one device.</string>
     <string name="add_change">Change</string>
     <string name="add_replaces">Takes the place of %1$s</string>
     <string name="add_joined">%1$s joined</string>

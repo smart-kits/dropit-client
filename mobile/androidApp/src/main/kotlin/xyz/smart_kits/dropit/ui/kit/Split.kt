@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -70,7 +71,7 @@ class Dest(val words: TargetWords, val count: Int)
 /**
  * The send button: one block, two parts one above the other, the same width, with one set of rounded corners and a thin white line
  * between. The upper, red part sends to the default in one press (a long press opens the panel too); the lower, pale-blue part says where
- * that is (a devices icon and "All", "Mac, Pixel", "2 devices") and opens the panel of devices. Without [dest] (no other device can receive) there is only the red
+ * that is (a devices icon and "All", "Mac", "2 devices") and opens the panel of devices. Without [dest] (no other device can receive) there is only the red
  * part, and it is the whole block. The block takes the height it is given (the writing box's) and is [wide] 96 dp, a little more on a
  * narrow screen or a large text size, where the words shorten: no arrow, a devices icon and a count, no paper plane.
  *
@@ -158,8 +159,9 @@ fun SplitSend(
         }
         val choose: @Composable (Modifier) -> Unit = { place ->
             if (dest != null) {
-                val tint = if (sent) Color(0xFF1F7A4D) else c.navy
-                val fill = tint.copy(alpha = if (sent) .15f else if (c.dark) .22f else .14f).compositeOver(c.paper)
+                // Right after a send this says where it went, so the green has to be readable on dark too (4.5:1 or more)
+                val tint = if (sent) c.ok else c.navy
+                val fill = (if (sent) Color(0xFF1F7A4D) else tint).copy(alpha = if (sent) .12f else if (c.dark) .22f else .14f).compositeOver(c.paper)
                 val seam = Color.White.copy(alpha = if (c.dark) .18f else .75f)
                 Box(
                     place.background(fill).alpha(if (busy) .45f else 1f)
@@ -168,17 +170,21 @@ fun SplitSend(
                         .semantics { contentDescription = chooseName },
                     contentAlignment = Alignment.Center,
                 ) {
-                    // A devices icon and where it goes ("All", "Mac, Pixel", "2 devices"; just the count on a narrow screen), and a small low-contrast
+                    // A devices icon and where it goes ("All", "Mac", "2 devices"; just the count on a narrow screen), and a small low-contrast
                     // arrow that says it opens
                     Row(Modifier.padding(horizontal = if (wide) 14.dp else 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         val style = sans(capped(13.5f, 17f), FontWeight.SemiBold, lineHeight = 17.sp).copy(fontFeatureSettings = "tnum")
-                        Glyph(Icons.Devices, tint, size = 16.dp)
                         val text = when {
                             dest.words is TargetWords.All -> stringResource(R.string.target_all)
-                            narrow && !wide -> dest.count.toString()
                             dest.words is TargetWords.Names -> dest.words.text
+                            narrow && !wide -> dest.count.toString()
                             else -> pluralStringResource(R.plurals.target_count, dest.count, dest.count)
                         }
+                        // A name says it is a device by itself: where it would be cut ("Obsidi…"), the icon gives its place to the name
+                        val chevron = if (wide || !narrow) 16.dp else 0.dp
+                        val room = this@BoxWithConstraints.maxWidth - 12.dp - 20.dp - chevron
+                        val wordsWide = with(LocalDensity.current) { rememberTextMeasurer().measure(text, style, maxLines = 1).size.width.toDp() }
+                        if (wide || dest.words !is TargetWords.Names || wordsWide <= room) Glyph(Icons.Devices, tint, size = 16.dp)
                         Txt(text, style, tint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         if (wide || !narrow) Glyph(Icons.ChevronDown, tint.copy(alpha = .6f), size = 12.dp)
                     }

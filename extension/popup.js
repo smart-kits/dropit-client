@@ -10,7 +10,7 @@ import { refreshReceived, groupReceived, receivedList, pruneReceived, fileLinkFr
 import { readPage, readSelection } from './page.js';
 import { scopeFromProbe, canAddDevices, canTurnOnReceiving, canReceive, receiveJoinBody, slotPlan, pairLink, codeIn, newcomer, pairTick, clock, ago, POLL_EVERY } from './pairing.js';
 import { QR } from './qr.js';
-import { DEFAULT_KEY, usable, candidates, reconcile, toValue, shortTarget, destLine, deviceIcon, activity, canChoose, withDeviceCount, accountTag, deviceSuffix } from './targets.js';
+import { DEFAULT_KEY, usable, candidates, reconcile, toValue, shortTarget, destLine, namesLine, sameSet, deviceIcon, activity, canChoose, withDeviceCount, accountTag, deviceSuffix } from './targets.js';
 
 const $ = (id) => document.getElementById(id);
 // Opened as a small window (setup from a right-click, or picking files where the popup can't stay open)
@@ -178,6 +178,7 @@ function returned(message, err = null) {
   $('failed-meta').textContent = clockNow();
   $('failed-why').textContent = message;
   $('retry').textContent = t.retry;
+  $('retry').hidden = !err || err.code === 'PAYLOAD_TOO_LARGE';        // too long or too large: sending the same again changes nothing
   $('retry').setAttribute('aria-label', t.retryLabel(title));
   $('retry').hidden = err?.final === true;               // too many files, or one too large: the same again can't go; take some out and send
   // "Send to all this time" only where the cause is the chosen devices being gone from the account
@@ -205,6 +206,8 @@ function say(text, done = false) {
 
 /** Say what Enter will send; there is never a choice to make */
 function explain() {
+  if (went) { went = null; if (!state.busy) sendFace(''); }              // the next thing: what was said about the last one goes
+  drawTargets();
   const intent = intentOf(state);
   const host = (() => { try { return new URL(state.page.url).hostname; } catch { return ''; } })();
   say(intent.type === 'batch' ? t.willBatch(state.files.length, !!intent.text)
@@ -356,11 +359,13 @@ $('send-form').onsubmit = async (ev) => {
     drawFiles();
     grow();
     state.pick = undefined;               // a choice made in the panel is for one send
+    // Something that had gone before may have gone elsewhere then: nothing is said about where
+    went = !deduped && to !== undefined && mayChoose() ? { to, fresh: true } : null;
     drawTargets();
     drawRecent();
     sendFace('sent', deduped ? t.alreadySent(seqs[0]) : t.sent(seqs.at(-1)));
     say((deduped ? `✓ ${t.alreadySent(seqs[0])}`
-      : to !== undefined && targets.scope === 'full' ? t.sentTo(seqRange(seqs), shortTarget(to, targets.names, t))
+      : went ? t.sentTo(namesLine(to, targets.names, t), clockNow())
       : t.sentLine(seqRange(seqs), clockNow())) + (near ? `\n${near}` : ''), true);
     compose.focus();
   } catch (err) {
@@ -474,7 +479,7 @@ function sendFace(face, label = '') {
   const lead = face === 'sending' ? Object.assign(document.createElement('span'), { className: 'spin' }) : icon(face === 'sent' ? 'check' : 'plane');
   $('send-lead').replaceChildren(lead);
   $('stamp-word').textContent = face === 'sending' ? t.sendingNow : face === 'sent' ? label : t.html.stamp;
-  if (face === 'sent') sentTimer = setTimeout(() => sendFace(''), 1500);
+  if (face === 'sent') sentTimer = setTimeout(() => { if (went) went.fresh = false; sendFace(''); drawTargets(); }, 1500);
 }
 
 /** Sending: the stamp is pressed, the envelope's stripes run, nothing can be changed until it's done */
@@ -527,7 +532,7 @@ async function drawRecent() {
     // Who it went to, short; an entry made before this was kept (or by a key that can't choose) shows its number instead
     const where = e.to === undefined ? '' : `→ ${shortTarget(e.to, targets.names, t)}`;
     body.append(title, Object.assign(document.createElement('p'), { className: 'mt', textContent: where ? `${where} · ${when(e.at)}` : `${when(e.at)} · #${e.seq}`, title: `#${e.seq}` }));
-    if (e.note) body.append(Object.assign(document.createElement('p'), { className: 'noted', textContent: e.note, title: e.note }));
+    noted(body, e.note);
     li.append(tile, body);
     if (e.text) {
       const copy = Object.assign(document.createElement('button'), { type: 'button', className: 'act', title: t.copy });
@@ -559,6 +564,38 @@ const mayChoose = () => canChoose(targets.scope, targets.list);
 function currentTo() {
   if (targets.scope !== 'full' || !targets.ready) return state.pick;      // the sender then uses the saved default itself
   return state.pick !== undefined ? state.pick : targets.def;
+}
+
+/**
+ * Under the line about what is sent. Before: the devices by name when it goes to several (the button only has room for how many). After: when
+ * it went somewhere else than the default, where the next one goes, and one press that keeps this choice.
+ */
+let went = null;                                  // the last send: { to: ids or null (every device), fresh: the button still says so, kept: it was made the default }
+function drawWent() {
+  const line = $('went'), to = currentTo();
+  line.textContent = '';
+  if (!mayChoose()) return;
+  if (!went) {
+    if (to?.length >= 2 && intentOf(state).type !== 'local') line.textContent = t.willGo(namesLine(to, targets.names, t));
+  } else if (went.kept) line.textContent = t.nowDefault;
+  else if (!sameSet(went.to, targets.def)) {
+    const keep = Object.assign(document.createElement('button'), { type: 'button', className: 'link', textContent: t.makeDefault, onclick: keepChoice });
+    line.append(`${t.nextGoes(namesLine(targets.def, targets.names, t))} `, keep);
+  }
+}
+/** What was just sent to becomes the default: the devices that are still there, in this browser only, as a tick in the menu's list would */
+async function keepChoice() {
+  const have = targets.list.map((d) => d.device_id), ids = went?.to ? went.to.filter((id) => have.includes(id)) : have;
+  if (!went) return;
+  if (!ids.length) return void refreshTargets();
+  went.kept = true;
+  await saveDefault(toValue(new Set(ids), targets.list));
+  compose.focus();
+}
+async function saveDefault(to) {
+  targets.def = to;
+  await (to ? store.set({ [DEFAULT_KEY]: to }) : chrome.storage.local.remove(DEFAULT_KEY));
+  drawTargets();
 }
 
 function setList(list) {
@@ -645,13 +682,14 @@ function drawTargets() {
   $('defaults-open').hidden = !may;
   $('defaults-val').textContent = t.defaultValue(shortTarget(targets.def, targets.names, t));
   // The bottom of the block says where Send goes, in the short form: "→ All" · "→ Mac, Pixel" · "→ 3 devices"
-  const to = panel.sel ? toValue(panel.sel, targets.list) : currentTo();
+  const to = panel.sel ? toValue(panel.sel, targets.list) : went?.fresh ? went.to : currentTo();
   const where = to ? shortTarget(to, targets.names, t) : t.targetAll;
   const line = may ? destLine(to, targets.names, t, destFits) : '';      // no arrow: the devices icon beside it says it is where the send goes
   $('dest').textContent = line;
   $('targets-btn').setAttribute('aria-label', may ? `${t.html.targetsBtn}: ${where}` : t.html.targetsBtn);
   $('targets-btn').title = line;
   $('tp-default').textContent = t.tpDefault(shortTarget(targets.def, targets.names, t));
+  drawWent();
 }
 
 /** A line under the box about the default (a device in it was removed); empty clears it */
@@ -812,11 +850,9 @@ function defaultsDraw() {
 
 async function defaultsSave() {
   const to = toValue(dflt.sel, targets.list);
-  targets.def = to;
-  await (to ? store.set({ [DEFAULT_KEY]: to }) : chrome.storage.local.remove(DEFAULT_KEY));
+  await saveDefault(to);
   $('df-saved').textContent = `✓ ${t.html.dfSaved}`;
   $('df-note').textContent = to ? t.dfNotePart : t.dfNoteAll;
-  drawTargets();
 }
 
 $('df-all').onclick = () => { dflt.sel = new Set(targets.list.map((d) => d.device_id)); defaultsDraw(); defaultsSave(); };
@@ -870,6 +906,9 @@ async function drawReceived() {
   $('received-list').replaceChildren(...groupReceived(list).map((u) => (u.members ? receivedLetter(u) : receivedRow(u.one))));
 }
 
+/** What was written beside an item, under its line: the same in both lists */
+const noted = (body, note) => { if (note) body.append(Object.assign(document.createElement('p'), { className: 'noted', textContent: note, title: note })); };
+
 /** Several things sent together: one card, the text first (copy it here), each file below it with its own download */
 function receivedLetter(u) {
   const texts = u.members.filter((m) => m.kind !== 'file');
@@ -886,6 +925,7 @@ function receivedLetter(u) {
   const who = targets.names.get(newest.from);
   const meta = [u.members.some((m) => m.ai) ? 'AI' : '', t.recvBatch(texts.length, files.length), who ? t.recvFrom(who) : '', when(newest.sent ?? newest.at)].filter(Boolean).join(' · ');
   body.append(title, Object.assign(document.createElement('p'), { className: 'mt', textContent: meta }));
+  noted(body, u.members.find((m) => m.note)?.note);
   li.append(tile, body);
   if (first?.text) {
     const copy = Object.assign(document.createElement('button'), { type: 'button', className: 'act', title: t.copy });
@@ -928,6 +968,7 @@ function receivedRow(e) {
   const who = targets.names.get(e.from);
   const meta = [e.ai ? 'AI' : '', e.kind === 'url' ? e.host : '', e.kind === 'file' && Number.isFinite(e.bytes) ? fileSize(e.bytes) : '', who ? t.recvFrom(who) : '', when(e.sent ?? e.at)].filter(Boolean).join(' · ');
   body.append(title, Object.assign(document.createElement('p'), { className: 'mt', textContent: meta, title: `#${e.seq}` }));
+  noted(body, e.note);
   li.append(tile, body);
   if (e.kind === 'file') {
     const get = Object.assign(document.createElement('button'), { type: 'button', className: 'act', title: t.recvDownload });

@@ -288,4 +288,20 @@ class TargetsTest {
         assertNull(targetsIn(Answer(Json.parseToJsonElement("""{"seq":5,"to":null}""").jsonObject)))
         assertNull(targetsIn(Answer(Json.parseToJsonElement("""{"seq":5}""").jsonObject)))
     }
+
+    @Test fun onTheButtonALongNameIsTheAppItIs() {
+        val some = listOf(Peer("a", "Obsidian · MacBook-Pro"), Peer("b", "CLI · MacBook-Pro"), Peer("c", "CLI · mini"), Peer("d", "Pixel 9"))
+        assertEquals("Obsidian", buttonName("Obsidian · MacBook-Pro", some))
+        assertEquals("CLI · mini", buttonName("CLI · mini", some), "two start the same: the whole name")
+        assertEquals("Pixel 9", buttonName("Pixel 9", some))
+    }
+
+    @Test fun whatWasJustSentToBecomesTheDefault() {
+        val three = listOf(mac, web, linux)
+        assertEquals(listOf("d_web"), keptDefault(Targets(listOf("d_web"), listOf("Office web")), three))
+        assertEquals(emptyList(), keptDefault(Targets.ALL, three), "everyone stays everyone, so a device added later is in it")
+        assertEquals(emptyList(), keptDefault(Targets(listOf("d_mac", "d_web", "d_linux")), three), "all there are is everyone, as when they are ticked")
+        assertEquals(listOf("d_mac"), keptDefault(Targets(listOf("d_mac", "d_gone")), three), "a device removed meanwhile is not saved")
+        assertNull(keptDefault(Targets(listOf("d_gone")), three), "none is left: never turned into everyone")
+    }
 }

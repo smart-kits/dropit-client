@@ -164,6 +164,15 @@ fun clipName(name: String, max: Int = NAME_MAX): String {
     return name
 }
 
+/**
+ * One device on the send button, where there is no room for "Obsidian · MacBook-Pro": the app it is ("Obsidian"), unless another of the
+ * devices starts the same; then its name, cut.
+ */
+fun buttonName(name: String, all: List<Peer>): String {
+    val head = name.substringBefore(" · ")
+    return if (head.isNotBlank() && all.count { it.name.substringBefore(" · ") == head } < 2) clipName(head) else clipName(name)
+}
+
 /** Everyone → [TargetWords.All]; one device → its name; two → both names if they are short, else "2"; more → how many. Never a list of names. */
 fun shortTarget(names: List<String>, separator: String = "、"): TargetWords = when (names.size) {
     0 -> TargetWords.All
@@ -181,6 +190,16 @@ fun targetWordsOf(ids: List<String>, names: List<String>, separator: String = "�
     ids.isEmpty() -> TargetWords.All
     names.size != ids.size -> TargetWords.Count(ids.size)
     else -> shortTarget(names, separator)
+}
+
+/**
+ * What is saved as the default when what was just sent to becomes it: the devices that are still there. No ids (everyone) when it went to
+ * everyone or to all there are, as ticking them all does; null when none of them is left.
+ */
+fun keptDefault(went: Targets, receivers: List<Peer>): List<String>? {
+    if (went.isAll) return emptyList()
+    val ids = went.ids.filter { id -> receivers.any { it.id == id } }
+    return if (ids.isEmpty()) null else if (ids.size == receivers.size) emptyList() else ids
 }
 
 /** How long ago a device was last on, in the steps the screens say */
@@ -241,7 +260,7 @@ private fun meantFor(letter: Letter, peers: List<Peer>, selfId: String?): List<P
 fun soleReceiver(letter: Letter, peers: List<Peer>?, selfId: String?): String? = meantFor(letter, peers.orEmpty(), selfId).singleOrNull()?.name
 
 /** After a send, how long to wait before each look at who has it: a device that is on has it within seconds; one that is off, not for now */
-val DELIVERY_LOOKS_MS = listOf(3_000L, 10_000L, 30_000L)
+val DELIVERY_LOOKS_MS = listOf(3_000L, 6_000L, 10_000L, 30_000L)
 /** A letter sent longer ago than this is not looked after any more */
 const val DELIVERY_WATCH_MS = 120_000L
 

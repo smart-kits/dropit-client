@@ -96,6 +96,15 @@ internal fun targetText(ctx: Context, t: Targets): String = when (val words = ta
     is TargetWords.Count -> ctx.resources.getQuantityString(R.plurals.target_count, words.n, words.n)
 }
 
+/** Devices by name, for a line of its own: up to three names, then how many in all; only how many when one of them is not known */
+@Composable
+internal fun targetNames(t: Targets): String = when {
+    t.isAll -> stringResource(R.string.target_all_devices)
+    t.names.size != t.ids.size -> pluralStringResource(R.plurals.target_count, t.ids.size, t.ids.size)
+    t.names.size <= 3 -> t.names.joinToString(stringResource(R.string.target_sep))
+    else -> stringResource(R.string.target_names_more, t.names.take(3).joinToString(stringResource(R.string.target_sep)), t.names.size)
+}
+
 /** Where a letter went, in words: the names kept with it, or only how many when the names are not known */
 @Composable
 internal fun wentTo(l: Letter): String {

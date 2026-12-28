@@ -117,6 +117,8 @@ import xyz.smart_kits.dropit.Me
 import xyz.smart_kits.dropit.R
 import xyz.smart_kits.dropit.app
 import xyz.smart_kits.dropit.shared.DELIVERY_LOOKS_MS
+import xyz.smart_kits.dropit.shared.buttonName
+import xyz.smart_kits.dropit.shared.keptDefault
 import xyz.smart_kits.dropit.shared.DELIVERY_WATCH_MS
 import xyz.smart_kits.dropit.shared.FileState
 import xyz.smart_kits.dropit.shared.deliveryOf
@@ -135,7 +137,6 @@ import xyz.smart_kits.dropit.work.Resend
 import xyz.smart_kits.dropit.shared.Plans
 import xyz.smart_kits.dropit.shared.Pick
 import xyz.smart_kits.dropit.shared.TargetWords
-import xyz.smart_kits.dropit.shared.targetWordsOf
 import xyz.smart_kits.dropit.ui.kit.Dest
 import xyz.smart_kits.dropit.shared.UpgradeFrom
 import xyz.smart_kits.dropit.shared.fileSize
@@ -171,7 +172,7 @@ import java.util.Locale
 /** How the last send from this screen ended: said in the envelope until the next edit or send */
 private sealed interface Outcome {
     /** [near]: the day's items or the space are close, said once beside the result (see Moments) */
-    data class Sent(val line: String, val extra: List<String>, val near: NearView? = null, val problems: List<String> = emptyList(), val big: Boolean = false) : Outcome
+    data class Sent(val line: String, val extra: List<String>, val near: NearView? = null, val problems: List<String> = emptyList(), val big: Boolean = false, val went: Targets? = null, val clock: String = "", val kept: Boolean = false) : Outcome
     /** No connection: it is in the Sent list and goes by itself */
     data class Waits(val line: String) : Outcome
     data class Failed(val reasons: List<String>, val upgrade: String?, val why: String?) : Outcome
@@ -271,7 +272,7 @@ fun HomeScreen(
     var settled by remember { mutableStateOf("" to 0) }
     LaunchedEffect(draft.text, files.size) {
         shotNote = null
-        if (outcome != null && !busy && (draft.text.toString() to files.size) != settled) outcome = null
+        if (outcome != null && !busy && (draft.text.toString() to files.size) != settled) { outcome = null; justSent = null }
     }
     // "Goes when there is a connection" is true only while something still waits; once it went by itself, the sent list says so
     LaunchedEffect(letters) { if (outcome is Outcome.Waits && letters.none { it.mine && it.failure?.waiting == true }) outcome = null }
@@ -324,12 +325,13 @@ fun HomeScreen(
     fun send(inbound: Inbound, to: Targets? = null, sent: () -> Unit) {
         if (inbound.isEmpty || busy) return
         busy = true; outcome = null; progress = 0 to 0
+        val meant = to ?: ctx.app.peers.defaultTargets()
         scope.launch {
             val outbox = Outbox(ctx)
             var held: String? = null
             val info = try {
                 // Not broken off half-way: from here on it either is on its way or was never held
-                withContext(NonCancellable + Dispatchers.IO) { held = outbox.hold(inbound, to).id.also { InApp.add(it); outbox.start(it) } }
+                withContext(NonCancellable + Dispatchers.IO) { held = outbox.hold(inbound, meant).id.also { InApp.add(it); outbox.start(it) } }
                 WorkManager.getInstance(ctx).getWorkInfosForUniqueWorkFlow(held!!)
                     .onEach { list -> list.firstOrNull()?.progress?.let { p -> progress = p.getInt(SendWorker.K, 0) to p.getInt(SendWorker.N, 0) } }
                     .first { list -> list.firstOrNull()?.state?.isFinished == true }.first()
@@ -347,11 +349,12 @@ fun HomeScreen(
                 val said = out.getString(SendWorker.DONE).orEmpty().lines()
                 val seqs = out.getLongArray(SendWorker.SEQS)?.toList().orEmpty()
                 // On the button: just that it went, or that it had already gone. The numbers are in the receipt under the block
-                justSent = ctx.getString(if (said.firstOrNull() == ctx.getString(R.string.sent_again, seqRange(seqs))) R.string.sent_again_short else R.string.sent_short)
+                val again = said.firstOrNull() == ctx.getString(R.string.sent_again, seqRange(seqs))
+                justSent = ctx.getString(if (again) R.string.sent_again_short else R.string.sent_short)
                 val problems = out.getString(SendWorker.PROBLEMS).orEmpty().lines().filter { it.isNotBlank() }
                 val clock = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
                 val bytesSent = files.sumOf { it.size ?: 0L }
-                outcome = Outcome.Sent(ctx.getString(R.string.sent_at, seqRange(seqs), clock), said.drop(1), problems = problems, big = out.getBoolean(SendWorker.BIG, false))
+                outcome = Outcome.Sent(ctx.getString(R.string.sent_at, seqRange(seqs), clock), said.drop(1), problems = problems, big = out.getBoolean(SendWorker.BIG, false), went = meant.takeUnless { again }, clock = clock)
                 sent()
                 settled = draft.text.toString() to files.size
                 sentSince += seqs.size; sentBytes += bytesSent
@@ -585,9 +588,18 @@ fun HomeScreen(
                 // The place to write (108 dp high at least, up to about six lines and then it scrolls inside) and the send block beside it, the
                 // same height. Written past what that shows, in a column this narrow, the block goes under it and the writing has the whole width
                 val pickNow = Pick.forSending(receivers, defaultTo)
+                val choice = Targets.of(defaultTo, receivers)
+                // For the moment the button is green it says where this one went, not where the next one goes. Several devices: how many, the
+                // line under the block has their names
+                val said = (outcome as? Outcome.Sent)?.went?.takeIf { justSent != null }
+                val ids = said?.ids ?: if (pickNow.isAll) emptyList() else choice.ids
                 val dest = if (!canChoose(receivers)) null else Dest(
-                    if (pickNow.isAll) TargetWords.All else targetWordsOf(pickNow.ticked.toList(), Targets.of(pickNow.ticked.toList(), receivers).names, stringResource(R.string.target_sep)),
-                    pickNow.count,
+                    when {
+                        ids.isEmpty() -> TargetWords.All
+                        ids.size == 1 && (said ?: choice).names.size == 1 -> TargetWords.Names(buttonName((said ?: choice).names[0], receivers))
+                        else -> TargetWords.Count(ids.size)
+                    },
+                    ids.size.takeIf { it > 0 } ?: receivers.size,
                 )
                 ComposeRow(draft, 8.dp, Modifier.fillMaxWidth(), field = {
                     BasicTextField(
@@ -659,9 +671,22 @@ fun HomeScreen(
                     else -> null
                 }
                 line?.let { Txt(it, sans(12.sp), c.dim, Modifier.padding(top = 6.dp)) }
+                if (line == null && !nothing && dest != null && !pickNow.isAll && choice.ids.size > 1) Txt(stringResource(R.string.goes_to, targetNames(choice)), sans(12.sp, lineHeight = 17.sp), c.dim, Modifier.padding(top = 6.dp))
                 when (val o = outcome) {
                     is Outcome.Sent -> {
-                        Txt(o.line, sans(12.sp, FontWeight.SemiBold), c.navy, Modifier.padding(top = 6.dp))
+                        val went = o.went?.takeIf { dest != null }
+                        Txt(if (went != null) stringResource(R.string.went_to, targetNames(went), o.clock) else o.line, sans(12.sp, FontWeight.SemiBold, lineHeight = 17.sp), c.navy, Modifier.padding(top = 6.dp))
+                        // It went somewhere else than the default: where the next one goes, and one press that keeps this choice (on this phone only)
+                        // The answer keeps the height of the line it replaces, so the list below does not move under the finger
+                        if (o.kept) Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) { Txt(stringResource(R.string.default_kept), sans(12.sp, lineHeight = 17.sp), c.dim, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+                        else if (went != null && went.ids.toSet() != choice.ids.toSet()) Row(verticalAlignment = Alignment.CenterVertically) {
+                            // Long names take two lines beside the link, never a line of their own: the height stays what it is after the press
+                            Txt(stringResource(R.string.next_goes_to, targetNames(choice)), sans(12.sp, lineHeight = 17.sp), c.dim, Modifier.weight(1f, fill = false), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            LinkAction({
+                                val ids = keptDefault(went, receivers)
+                                if (ids == null) scope.launch { peers.refresh() } else { peers.setDefault(ids); outcome = o.copy(kept = true) }
+                            }, text = stringResource(R.string.make_default), color = c.navy, minSize = 48.dp)
+                        }
                         for (x in o.extra) Txt(x, sans(12.sp, lineHeight = 17.sp), c.dim)
                         // What did not go is not part of the receipt above: its own red card, with the way past a size limit when there is one
                         if (o.problems.isNotEmpty()) NotSent(o.problems, big = o.big && upgradeOffered, onUpgrade = { go(Screen.Plans("file_size", UpgradeFrom.WALL)) }, opening = false, Modifier.padding(top = 10.dp))

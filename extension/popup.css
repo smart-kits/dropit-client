@@ -15,7 +15,7 @@
 }
 :root {
   color-scheme: light dark;
-  --ground: #eef1f5; --paper: #fff; --ink: #15171c; --dim: #595e67; --line: #d3d8df;
+  --okc: #1f7a4d; --ground: #eef1f5; --paper: #fff; --ink: #15171c; --dim: #595e67; --line: #d3d8df;
   --red: #c8102e; --navy: #1f4e9e; --wash: rgba(31, 78, 158, .08);
   --air-red: #c8102e; --air-navy: #1f4e9e; --tile: rgba(31, 78, 158, .09); --btn: #c8102e; --on-navy: #fff; --fail-wash: rgba(200, 16, 46, .1);
   --shadow: 0 1px 2px rgba(21, 23, 28, .06), 0 4px 14px rgba(21, 23, 28, .05);
@@ -28,7 +28,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --ground: #111318; --paper: #1b1e24; --ink: #e9eaec; --dim: #a3a8b0; --line: #30353e;
+    --okc: #6fcf9b; --ground: #111318; --paper: #1b1e24; --ink: #e9eaec; --dim: #a3a8b0; --line: #30353e;
     --red: #ff6b78; --navy: #7aa2f0; --wash: rgba(91, 141, 239, .12);
     --air-red: #d42a41; --air-navy: #3563b8; --tile: rgba(122, 162, 240, .14); --on-navy: #0e1626; --fail-wash: rgba(255, 107, 120, .14);
     --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 18px rgba(0, 0, 0, .25);
@@ -36,7 +36,7 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --ground: #111318; --paper: #1b1e24; --ink: #e9eaec; --dim: #a3a8b0; --line: #30353e;
+  --okc: #6fcf9b; --ground: #111318; --paper: #1b1e24; --ink: #e9eaec; --dim: #a3a8b0; --line: #30353e;
   --red: #ff6b78; --navy: #7aa2f0; --wash: rgba(91, 141, 239, .12);
   --air-red: #d42a41; --air-navy: #3563b8; --tile: rgba(122, 162, 240, .14); --on-navy: #0e1626; --fail-wash: rgba(255, 107, 120, .14);
   --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 18px rgba(0, 0, 0, .25);
@@ -121,6 +121,8 @@ textarea:focus, input:focus { outline: none; border-color: var(--navy); box-shad
 .will { margin: 8px 2px 0; color: var(--dim); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; white-space: pre-line;
         display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .will:empty { display: none; }
+#went { margin-top: 2px; }
+#went .link { min-height: 0; padding: 4px; margin: -4px 0; font-size: 12px; font-weight: 600; color: var(--navy); }
 /* The note beside a page or a selection: a quiet way in, then a line to write on */
 .note-open { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; margin: 4px 0 0 -6px; padding: 4px 8px 4px 6px; border: 0; border-radius: 8px; background: none; color: var(--navy); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .note-open:hover { background: var(--tile); }
@@ -338,7 +340,7 @@ button:disabled { opacity: .6; cursor: default; }
 /* Sent: the top turns green for a moment ("✓ Sent #N"), then goes back */
 .split.sent { box-shadow: 0 8px 16px -8px rgba(31, 122, 77, .6), 0 1px 2px rgba(21, 23, 28, .12); }
 .split.sent .send { background: linear-gradient(180deg, #26905e, #1f7a4d); }
-.split.sent .more { background: color-mix(in srgb, #1f7a4d 15%, var(--paper)); color: #1f7a4d; }
+.split.sent .more { background: color-mix(in srgb, #1f7a4d 12%, var(--paper)); color: var(--okc); }
 .menu > .has-value { display: flex; align-items: center; gap: 14px; }
 .menu .val { margin-left: auto; color: var(--dim); font-size: 13px; }
 

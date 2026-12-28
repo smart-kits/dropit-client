@@ -31,6 +31,6 @@
     <string name="dev_remove_body">它会退出账号，不再收发；要再用，需要重新加入。其他设备不受影响。</string>
     <string name="sign_out_body">退出后，这台设备不再收发。App 里的收发列表会清空，默认投给恢复为全部；已保存在手机里的文件和其他设置会保留。重新加入即可继续使用。</string>
     <!-- The send button: where it goes, and what the two parts are called for a screen reader -->
-    <string name="send_to_desc">投递给%1$s</string>
+    <string name="send_to_desc">投递给 %1$s</string>
     <string name="dest_pick_desc">选择投给哪些设备，现在：%1$s</string>
 </resources>
