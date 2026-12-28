@@ -727,6 +727,21 @@ if (process.platform !== 'win32') {
 }
 {
   const list = '  10   1 /sbin/launchd\n 20 10 /Applications/Big App.app/Contents/MacOS/Big\n 30 20 /Applications/Big App.app/Contents/Frameworks/Helper.app/Contents/MacOS/Helper\n 40 30 -zsh\n 50 40 codex\n 60 1 node';
+  // Linux: whose program a connection to the page belongs to, from the kernel's table (rows as a real one prints them)
+  const row = (from, to, state, uid) => `   1: 0100007F:${from} 0100007F:${to} ${state} 00000000:00000000 00:00000000 00000000  ${uid}        0 12345 1 0000000000000000 20 4 30 10 -1`;
+  const mine = (rows, six = '') => M.sameUser(0xC350, 0x1F90, { platform: 'linux', uid: 1000, read: (f) => (f.endsWith('6') ? six : ['  sl  local_address rem_address   st', ...rows].join('\n')) });
+  ok('Linux: the page answers programs of the same user, and of root', mine([row('1F90', 'C350', '01', 1000), row('C350', '1F90', '01', 1000)]) && mine([row('C350', '1F90', '01', 0)]));
+  ok('Linux: not those of another user, also not over an IPv6 socket', !mine([row('1F90', 'C350', '01', 1000), row('C350', '1F90', '01', 1001)]) && !mine([], row('C350', '1F90', '01', 1001).replace(/0100007F/g, '0000000000000000FFFF00000100007F')));
+  ok('Linux: not a connection that is closed already, or that nothing is known about', !mine([row('C350', '1F90', '04', 0)]) && !mine([row('C351', '1F90', '01', 1000)]) && !M.sameUser(1, 2, { platform: 'linux', uid: 1000, read: () => { throw new Error('no /proc'); } }));
+  {
+    let url = '', his = true;
+    const page = await M.openPage('auto', { openUrl: async (u) => { url = u; return true; }, mine: () => !his, auto: standIn() });
+    const refused = await fetch(url, { headers: { accept: 'text/html' } }), words = await refused.text();
+    his = false;
+    const own = await fetch(url, { headers: { accept: 'text/html', connection: 'close' } });
+    ok('another user of the computer gets nothing from the page, and does not take it from its owner', refused.status === 403 && !refused.headers.get('set-cookie') && /only be opened by the user/.test(words) && own.status === 200 && /dropit_page=/.test(own.headers.get('set-cookie')) && !page.state.taken, `${refused.status} ${own.status}`);
+    page.close();
+  }
   ok('the app something was started from is found through the programs in between', M.appAbove(list, 50) === '/Applications/Big App.app' && M.appAbove(list, 60) === null && M.appAbove('', 5) === null);
   const names = [{ name: 'codex-mcp-client', title: 'Codex' }, { name: 'antigravity-client' }, { name: 'claude-code' }, { name: 'x-lib', title: 'My App' }, { name: 'Visual Studio Code' }, {}].map((c) => M.appOf(c)?.name ?? null);
   ok('an app is called what it calls itself; only names of libraries are put right', names.join('|') === 'Codex|Antigravity|Claude Code|My App|Visual Studio Code|', names.join('|'));
