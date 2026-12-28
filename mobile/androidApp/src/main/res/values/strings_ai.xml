@@ -5,31 +5,49 @@
     <string name="state_open">Open</string>
     <string name="state_folded">Folded</string>
 
-    <string name="ai_cli_note">Needs the dropit command line on that computer. How to install it: the Devices page of the dropit website.</string>
-
     <string name="ai_send_over">Send to my devices</string>
     <string name="ai_sent_over">Sent</string>
-    <string name="ai_say">Then say in a conversation: “%1$s”</string>
-    <string name="ai_say_example">Look at the screenshot I just sent from my phone</string>
-    <string name="ai_cloud_note">You allow it once and can remove it on the Devices page at any time. What it reads goes to %1$s.</string>
+    <string name="ai_say">Then say in a new conversation: “%1$s”</string>
+    <string name="ai_say_example">Look at what I just sent from my phone</string>
+    <string name="ai_cloud_note">Takes no device slot, and can be removed on the Devices page at any time. What it reads goes to %1$s.</string>
+    <string name="ai_first">The first time, a pairing page opens in the computer’s browser: type the pairing code made here under “Add a device”.</string>
 
-    <string name="ai_apps_name">AI on your computer</string>
-    <string name="ai_apps_sum">Ask about what you just sent in a conversation, or have each new item processed when it arrives</string>
-    <string name="ai_apps_1">On the computer, run the command below. It lists the AI apps it finds; confirm once.</string>
-    <string name="ai_apps_2">It then asks whether to process new items automatically. If you turn this on, an AI handles each new item once and the result is saved in the dropit folder on that computer.</string>
-    <string name="ai_apps_3">Restart the AI apps that are open.</string>
-    <string name="ai_apps_auto">Automatic processing is off until you turn it on, and uses your own AI account. If you add a note when sending, the AI follows it. Without one, a text or a link is summed up and the text is taken out of pictures. The command shows these settings and how to change them.</string>
-    <string name="ai_apps_which">Conversations: Claude Code, Claude desktop, Codex, ChatGPT desktop, Antigravity and Cursor. Automatic processing: Claude Code, Codex CLI and Antigravity; also in Obsidian, under Settings → dropit → AI processing.</string>
+    <string name="ai_claude_name">Claude on the web and phone</string>
+    <string name="ai_claude_sum">Add an address once. Works with your computers off</string>
+    <string name="ai_claude_who">For: personal accounts can add it themselves (the free plan takes one custom connector). In a Team or Enterprise organization an owner adds it once, and members only press “Connect”.</string>
+    <string name="ai_claude_1">On a computer, open claude.ai/customize/connectors, press “+” and choose “Add custom connector”.</string>
+    <string name="ai_claude_2">Enter the name dropit and the address below, and add it.</string>
+    <string name="ai_claude_3">Press “Connect” and allow the connection to dropit. The Claude app on your phone then has it as well.</string>
+    <string name="ai_claude_grey">“Add custom connector” is grey: this account has no permission to add one, as in most organizations. Ask an owner to add this address under Organization settings → Connectors, or use “Claude desktop”.</string>
 
-    <string name="ai_gpt_sum">Read what you just sent in a conversation on the ChatGPT website, with nothing to install</string>
+    <string name="ai_desktop_name">Claude desktop</string>
+    <string name="ai_desktop_sum">Download, double-click, install. No terminal</string>
+    <string name="ai_desktop_who">For: the Claude app on a Mac or Windows, with a personal or an organization account. Nothing else has to be installed.</string>
+    <string name="ai_desktop_1">On the computer, open the address below and download the dropit extension.</string>
+    <string name="ai_desktop_2">Open the file with a double-click and press “Install” in the Claude window that opens.</string>
+    <string name="ai_desktop_no">If Claude says your organization doesn’t allow it: ask an administrator to allow the dropit extension, or ask an owner to add it as under “Claude on the web and phone”.</string>
+
+    <string name="ai_apps_name">Claude Code, Codex, Antigravity</string>
+    <string name="ai_apps_sum">Copy one sentence; the AI installs dropit itself</string>
+    <string name="ai_apps_who">For: Claude Code, Codex, Antigravity (and its agy command) and Cursor on a computer. The ChatGPT desktop app uses the settings of Codex.</string>
+    <string name="ai_apps_1">On the computer, send the sentence below to your AI.</string>
+    <string name="ai_apps_2">It tells you which commands it will run. Agree.</string>
+    <string name="ai_apps_3">Restart the app when it says so.</string>
+    <string name="ai_apps_tell">Follow the guide at %1$s and set up dropit in the app you are running in.</string>
+    <string name="ai_apps_node">This way needs Node.js 18 or newer. If the computer has none, the AI asks before installing it.</string>
+
+    <string name="ai_gpt_name">ChatGPT on the web</string>
+    <string name="ai_gpt_sum">Business, Enterprise and Edu plans</string>
+    <string name="ai_gpt_who">For: only ChatGPT Business, Enterprise and Edu can add one at present, on the website; in Business an owner or admin does it. Other plans can’t yet: OpenAI doesn’t offer it there.</string>
     <string name="ai_gpt_1">Open chatgpt.com/plugins on a computer, press “+”, then “Add custom MCP server”.</string>
     <string name="ai_gpt_2">Enter the name dropit and the address below. For authentication choose OAuth.</string>
-    <string name="ai_gpt_3">Create the plugin, install it, and allow the connection to dropit.</string>
-    <string name="ai_gpt_note">Only ChatGPT Business, Enterprise and Edu can add one at present, and only on the web; in Business an owner or admin adds it. For ChatGPT desktop, see “AI on your computer”. In a conversation, type @ and choose dropit.</string>
+    <string name="ai_gpt_3">Create the plugin, install it, and allow the connection to dropit. In a conversation, type \@ and choose dropit.</string>
 
-    <string name="ai_claude_sum">Read what you just sent in a Claude conversation, on the web and on the phone</string>
-    <string name="ai_claude_1">Open claude.ai/customize/connectors and add a custom connector.</string>
-    <string name="ai_claude_2">Enter the name dropit and the address below, then press Connect.</string>
-    <string name="ai_claude_3">Allow the connection to dropit.</string>
-    <string name="ai_claude_note">The connection is kept in your Claude account: sign in to the same account on another computer or phone and it is there. The free plan takes one custom connector. In a Team or Enterprise organization an owner adds it first.</string>
+    <string name="ai_auto_name">Process new items automatically</string>
+    <string name="ai_auto_sum">An AI on your computer handles each new item when it arrives</string>
+    <string name="ai_auto_who">For: a Mac or Linux computer that is on, with Claude Code, Codex or Antigravity, and Node.js 22 or newer. It uses your own AI account and is off until you turn it on.</string>
+    <string name="ai_auto_1">Connect dropit to an AI app on the computer: “Claude desktop” or “Claude Code · Codex · Antigravity” above. The first time, the pairing page asks whether to turn this on.</string>
+    <string name="ai_auto_2">Connected already: send the sentence below to that AI on the computer, and choose on the page that opens.</string>
+    <string name="ai_auto_tell">Set up automatic processing in dropit</string>
+    <string name="ai_auto_note">Each new item is handled once and the result is saved on that computer. A note added when sending is followed; without one, a text or a link is summed up and the text is taken out of pictures. With Obsidian or SiYuan it can also be turned on under Settings → dropit → AI processing; the results then go into your notes.</string>
 </resources>

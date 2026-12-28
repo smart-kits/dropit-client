@@ -5,31 +5,49 @@
     <string name="state_open">已展开</string>
     <string name="state_folded">已收起</string>
 
-    <string name="ai_cli_note">需要在那台电脑上安装 dropit 命令行，安装方法见 dropit 网页的「设备」页。</string>
-
     <string name="ai_send_over">投递到我的设备</string>
     <string name="ai_sent_over">已投递</string>
-    <string name="ai_say">之后在对话中说：「%1$s」</string>
-    <string name="ai_say_example">看一下我刚从手机发来的截图</string>
-    <string name="ai_cloud_note">只需授权一次，可随时在「设备」页移除。它读取的内容会发送给 %1$s。</string>
+    <string name="ai_say">之后新建对话，说：「%1$s」</string>
+    <string name="ai_say_example">看一下我刚从手机发来的内容</string>
+    <string name="ai_cloud_note">不占设备名额，可随时在「设备」页移除。它读取的内容会发送给 %1$s。</string>
+    <string name="ai_first">第一次使用时，电脑的浏览器会打开配对页面：输入在「加一台设备」中生成的配对码。</string>
 
-    <string name="ai_apps_name">电脑上的 AI</string>
-    <string name="ai_apps_sum">在对话中取用刚投递的内容，也可以在新内容送达后自动处理</string>
-    <string name="ai_apps_1">在电脑上运行下面的命令。它会列出找到的 AI 应用，确认一次。</string>
-    <string name="ai_apps_2">它会接着询问是否开启自动处理。开启后，每条新内容由 AI 处理一次，结果保存在电脑的 dropit 文件夹中。</string>
-    <string name="ai_apps_3">重新启动已经打开的 AI 应用。</string>
-    <string name="ai_apps_auto">自动处理默认关闭，使用你自己的 AI 账号。投递时附加了说明的，按说明处理；没有说明时，文字和链接总结要点，图片提取文字。命令中会列出这些设置和修改方法。</string>
-    <string name="ai_apps_which">在对话中取用：Claude Code、Claude 桌面版、Codex、ChatGPT 桌面版、Antigravity 和 Cursor。自动处理：Claude Code、Codex CLI 和 Antigravity；也可以在 Obsidian 中开启：设置 → dropit → AI 自动处理。</string>
+    <string name="ai_claude_name">Claude 网页和手机</string>
+    <string name="ai_claude_sum">添加一次地址，电脑关机也能用</string>
+    <string name="ai_claude_who">适用：个人账号可以自己添加，免费版只能有一个自定义连接器。Team 和 Enterprise 组织由所有者添加一次，成员只需点「Connect」。</string>
+    <string name="ai_claude_1">在电脑上打开 claude.ai/customize/connectors，点「+」，选择「Add custom connector」。</string>
+    <string name="ai_claude_2">名称填 dropit，填入下面的地址并添加。</string>
+    <string name="ai_claude_3">点「Connect」，允许它连接 dropit。手机上的 Claude 会自动同步。</string>
+    <string name="ai_claude_grey">「Add custom connector」是灰色的：当前账号没有添加权限，常见于组织账号。请组织所有者在 Organization settings → Connectors 中添加这个地址，或者使用「Claude 桌面版」。</string>
 
-    <string name="ai_gpt_sum">在 ChatGPT 网页的对话中读取刚投递的内容，电脑上无需安装 dropit</string>
+    <string name="ai_desktop_name">Claude 桌面版</string>
+    <string name="ai_desktop_sum">下载后双击安装，不需要终端</string>
+    <string name="ai_desktop_who">适用：Mac 和 Windows 上的 Claude 应用，个人账号和组织账号都可以，不需要安装其他程序。</string>
+    <string name="ai_desktop_1">在电脑上打开下面的网址，下载 dropit 扩展。</string>
+    <string name="ai_desktop_2">双击下载的文件，在弹出的 Claude 窗口中点「Install」。</string>
+    <string name="ai_desktop_no">提示组织不允许安装：请管理员允许 dropit 扩展，或者请所有者按「Claude 网页和手机」添加。</string>
+
+    <string name="ai_apps_name">Claude Code、Codex、Antigravity</string>
+    <string name="ai_apps_sum">复制一句话，由 AI 完成安装</string>
+    <string name="ai_apps_who">适用：电脑上的 Claude Code、Codex、Antigravity（包括 agy 命令行）和 Cursor。ChatGPT 桌面版与 Codex 共用设置。</string>
+    <string name="ai_apps_1">在电脑上，把下面这句话发送给你的 AI。</string>
+    <string name="ai_apps_2">AI 会说明要运行哪些命令，确认即可。</string>
+    <string name="ai_apps_3">按提示重新启动这个应用。</string>
+    <string name="ai_apps_tell">请按照 %1$s 的说明，在你所在的应用中安装 dropit。</string>
+    <string name="ai_apps_node">这种方式需要 Node.js 18 或更高版本；电脑上没有时，AI 会先询问是否安装。</string>
+
+    <string name="ai_gpt_name">ChatGPT 网页</string>
+    <string name="ai_gpt_sum">限 Business、Enterprise 和 Edu 套餐</string>
+    <string name="ai_gpt_who">适用：目前只有 ChatGPT Business、Enterprise 和 Edu 可以添加，并且只能在网页上使用；Business 由所有者或管理员添加。OpenAI 尚未向其他套餐开放，暂时无法使用。</string>
     <string name="ai_gpt_1">在电脑上打开 chatgpt.com/plugins，点「+」，选择「Add custom MCP server」。</string>
     <string name="ai_gpt_2">名称填 dropit，填入下面的地址，认证方式选择 OAuth。</string>
-    <string name="ai_gpt_3">创建并安装插件，然后允许它连接 dropit。</string>
-    <string name="ai_gpt_note">目前只有 ChatGPT Business、Enterprise 和 Edu 套餐可以添加，并且只能在网页上使用；Business 由所有者或管理员添加。ChatGPT 桌面版见「电脑上的 AI」。在对话中输入 @，选择 dropit 即可使用。</string>
+    <string name="ai_gpt_3">创建并安装插件，允许它连接 dropit。在对话中输入 \@，选择 dropit 即可使用。</string>
 
-    <string name="ai_claude_sum">在 Claude 对话中读取刚投递的内容，网页和手机都能用</string>
-    <string name="ai_claude_1">打开 claude.ai/customize/connectors，添加自定义连接器。</string>
-    <string name="ai_claude_2">名称填 dropit，填入下面的地址，选择连接。</string>
-    <string name="ai_claude_3">允许它连接 dropit。</string>
-    <string name="ai_claude_note">连接保存在你的 Claude 账号中：在其他电脑或手机上登录同一账号，无需再次添加。免费版只能添加一个自定义连接器。Team 和 Enterprise 组织需要先由所有者添加。</string>
+    <string name="ai_auto_name">自动处理新内容</string>
+    <string name="ai_auto_sum">新内容送达后，由电脑上的 AI 自动处理</string>
+    <string name="ai_auto_who">适用：处于开机状态的 Mac 或 Linux 电脑，装有 Claude Code、Codex 或 Antigravity，以及 Node.js 22 或更高版本。使用你自己的 AI 账号，默认关闭。</string>
+    <string name="ai_auto_1">先把 dropit 连接到电脑上的 AI 应用，方法见上面的「Claude 桌面版」和「Claude Code · Codex · Antigravity」。第一次连接时，配对页面会询问是否开启。</string>
+    <string name="ai_auto_2">已经连接的，在电脑上把下面这句话发送给 AI，在打开的页面中设置。</string>
+    <string name="ai_auto_tell">设置 dropit 的自动处理</string>
+    <string name="ai_auto_note">每条新内容处理一次，结果保存在那台电脑上。投递时附加了说明的，按说明处理；没有说明时，文字和链接总结要点，图片提取文字。使用 Obsidian 或思源笔记的，也可以在设置 → dropit → AI 自动处理中开启，结果写入笔记。</string>
 </resources>

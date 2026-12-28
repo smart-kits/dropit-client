@@ -37,6 +37,7 @@ import xyz.smart_kits.dropit.R
 import xyz.smart_kits.dropit.app
 import xyz.smart_kits.dropit.shared.ASK_NONE
 import xyz.smart_kits.dropit.shared.CONNECT_URL
+import xyz.smart_kits.dropit.shared.DEFAULT_ENDPOINT
 import xyz.smart_kits.dropit.shared.Meta
 import xyz.smart_kits.dropit.shared.Requests
 import xyz.smart_kits.dropit.ui.kit.ErrorLine
@@ -50,30 +51,50 @@ import xyz.smart_kits.dropit.ui.theme.ink
 import xyz.smart_kits.dropit.ui.theme.mono
 import xyz.smart_kits.dropit.ui.theme.sans
 
-private const val INSTALL = "dropit mcp install"
+/** On the website: the installer for Claude desktop, and the guide an AI follows to set dropit up by itself */
+private const val DESKTOP = "$DEFAULT_ENDPOINT/#ai-desktop"
+private const val GUIDE = "$DEFAULT_ENDPOINT/ai-setup.txt"
 
-/** The ways the person's own AI gets at what they send. All of them are set up on a computer; the page has the steps and what to type there. */
+/** How to add dropit to each AI app, saying first who can use that way. The one that also works on this phone comes first. What has to be typed can be sent to the computer. */
 @Composable
 fun ConnectAiScreen(onBack: () -> Unit) {
     Page(stringResource(R.string.label_connect_ai), onBack) {
         val say = stringResource(R.string.ai_say, stringResource(R.string.ai_say_example))
+        val first = stringResource(R.string.ai_first)
         Panel(Modifier.padding(top = 8.dp)) {
-            Way(stringResource(R.string.ai_apps_name), stringResource(R.string.ai_apps_sum), unfolded = true) {
-                Steps(stringResource(R.string.ai_apps_1), stringResource(R.string.ai_apps_2), stringResource(R.string.ai_apps_3))
-                ToType(INSTALL)
-                Notes(say, stringResource(R.string.ai_apps_auto), stringResource(R.string.ai_apps_which), stringResource(R.string.ai_cli_note))
-            }
-            PanelDivider()
-            Way("ChatGPT", stringResource(R.string.ai_gpt_sum)) {
-                Steps(stringResource(R.string.ai_gpt_1), stringResource(R.string.ai_gpt_2), stringResource(R.string.ai_gpt_3))
-                ToType(CONNECT_URL)
-                Notes(say, stringResource(R.string.ai_gpt_note), stringResource(R.string.ai_cloud_note, "OpenAI"))
-            }
-            PanelDivider()
-            Way("Claude", stringResource(R.string.ai_claude_sum)) {
+            Way(stringResource(R.string.ai_claude_name), stringResource(R.string.ai_claude_sum), unfolded = true) {
+                Notes(stringResource(R.string.ai_claude_who))
                 Steps(stringResource(R.string.ai_claude_1), stringResource(R.string.ai_claude_2), stringResource(R.string.ai_claude_3))
                 ToType(CONNECT_URL)
-                Notes(say, stringResource(R.string.ai_claude_note), stringResource(R.string.ai_cloud_note, "Anthropic"))
+                Notes(say, stringResource(R.string.ai_cloud_note, "Anthropic"), stringResource(R.string.ai_claude_grey))
+            }
+            PanelDivider()
+            Way(stringResource(R.string.ai_desktop_name), stringResource(R.string.ai_desktop_sum)) {
+                Notes(stringResource(R.string.ai_desktop_who))
+                Steps(stringResource(R.string.ai_desktop_1), stringResource(R.string.ai_desktop_2))
+                ToType(DESKTOP)
+                Notes(say, first, stringResource(R.string.ai_desktop_no))
+            }
+            PanelDivider()
+            Way(stringResource(R.string.ai_apps_name), stringResource(R.string.ai_apps_sum)) {
+                Notes(stringResource(R.string.ai_apps_who))
+                Steps(stringResource(R.string.ai_apps_1), stringResource(R.string.ai_apps_2), stringResource(R.string.ai_apps_3))
+                ToType(stringResource(R.string.ai_apps_tell, GUIDE))
+                Notes(say, first, stringResource(R.string.ai_apps_node))
+            }
+            PanelDivider()
+            Way(stringResource(R.string.ai_gpt_name), stringResource(R.string.ai_gpt_sum)) {
+                Notes(stringResource(R.string.ai_gpt_who))
+                Steps(stringResource(R.string.ai_gpt_1), stringResource(R.string.ai_gpt_2), stringResource(R.string.ai_gpt_3))
+                ToType(CONNECT_URL)
+                Notes(say, stringResource(R.string.ai_cloud_note, "OpenAI"))
+            }
+            PanelDivider()
+            Way(stringResource(R.string.ai_auto_name), stringResource(R.string.ai_auto_sum)) {
+                Notes(stringResource(R.string.ai_auto_who))
+                Steps(stringResource(R.string.ai_auto_1), stringResource(R.string.ai_auto_2))
+                ToType(stringResource(R.string.ai_auto_tell))
+                Notes(stringResource(R.string.ai_auto_note))
             }
         }
     }
