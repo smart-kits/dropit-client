@@ -32,7 +32,7 @@
 | **思源笔记**（桌面、手机、Docker） | 插件 | 投来的内容自动成为文档；内容块、文档和图片从菜单发出 | [dropit-siyuan](https://github.com/smart-kits/dropit-siyuan/blob/main/README.zh-CN.md) |
 | **终端**（macOS、Linux） | `dropit` | `pbpaste \| dropit send`、`dropit send -f report.pdf`；`dropit watch` 把收到的内容保存到文件夹；还能接 Raycast、Alfred、服务菜单 | [cli/](./cli/README.zh-CN.md) |
 | **Raycast**（macOS） | 扩展（尚未上架 Raycast 商店） | 一个快捷键发剪贴板、选中的内容或几个文件；查看其他设备发来的内容 | [raycast/](./raycast/README.zh-CN.md) |
-| **Claude · Codex · Antigravity** | 插件，或 `dropit mcp install` | 「看一下我刚从手机发来的截图」「把做好的 PDF 发到我手机」 | [plugin/](./plugin/README.zh-CN.md) |
+| **Claude · Codex · Antigravity** | Claude 桌面版：双击一个文件安装。其他应用：把一句话发送给 AI，或安装插件 | 「看一下我刚从手机发来的截图」「把做好的 PDF 发到我手机」 | [plugin/](./plugin/README.zh-CN.md) |
 | **任何浏览器** | 网页收件箱 [dropit.smart-kits.xyz](https://dropit.smart-kits.xyz) | 不用安装：打字、粘贴、把文件拖进来；查看和下载收到的东西；添加和移除设备 | [见下文](#网页收件箱) |
 
 在任何设备上打开 [dropit.smart-kits.xyz](https://dropit.smart-kits.xyz)，它会推荐适合这台设备的客户端，

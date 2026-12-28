@@ -1,0 +1,78 @@
+{
+  "manifest_version": "0.3",
+  "name": "dropit",
+  "display_name": "dropit",
+  "version": "1.0.0",
+  "description": "Look at what you just sent from your phone, and send text, links and files to your devices.",
+  "author": {
+    "name": "smart-kits",
+    "url": "https://github.com/smart-kits"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/smart-kits/dropit-plugin"
+  },
+  "homepage": "https://dropit.smart-kits.xyz",
+  "support": "https://github.com/smart-kits/dropit-client/issues",
+  "icon": "icon.png",
+  "server": {
+    "type": "node",
+    "entry_point": "start.cjs",
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/start.cjs"
+      ],
+      "env": {}
+    }
+  },
+  "tools": [
+    {
+      "name": "list_recent",
+      "description": "List what other devices sent recently"
+    },
+    {
+      "name": "read_items",
+      "description": "Read what was sent: text, pictures, small text files"
+    },
+    {
+      "name": "send_to_devices",
+      "description": "Send text, a link or files to your devices"
+    },
+    {
+      "name": "list_devices",
+      "description": "List the devices on your account"
+    },
+    {
+      "name": "add_device",
+      "description": "Open a page with a code for adding another device"
+    },
+    {
+      "name": "set_up_automatic_processing",
+      "description": "Open the page where you turn automatic processing of new items on or off, or disconnect this computer"
+    },
+    {
+      "name": "show_progress",
+      "description": "Show a live view of what is being processed automatically"
+    }
+  ],
+  "privacy_policies": [
+    "https://dropit.smart-kits.xyz/privacy"
+  ],
+  "license": "MIT",
+  "keywords": [
+    "phone",
+    "send",
+    "files",
+    "screenshots"
+  ],
+  "compatibility": {
+    "platforms": [
+      "darwin",
+      "win32"
+    ],
+    "runtimes": {
+      "node": ">=18.0.0"
+    }
+  }
+}

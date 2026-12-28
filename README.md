@@ -32,7 +32,7 @@ This repository holds most of the clients. Two have their own:
 | **SiYuan** (desktop, mobile, Docker) | The plugin | Everything you send arrives as a document; blocks, documents and pictures go out from their menu | [dropit-siyuan](https://github.com/smart-kits/dropit-siyuan) |
 | **Terminal** (macOS, Linux) | `dropit` | `pbpaste \| dropit send`, `dropit send -f report.pdf`; `dropit watch` fills a folder; Raycast, Alfred and the Services menu on top | [cli/](./cli/) |
 | **Raycast** (macOS) | The extension (not in the Raycast Store yet) | Send the clipboard, the selection or a few files with a hotkey; see what your other devices sent | [raycast/](./raycast/) |
-| **Claude · Codex · Antigravity** | A plugin, or `dropit mcp install` | “Look at the screenshot I just sent from my phone”; “send the finished PDF to my phone” | [plugin/](./plugin/) |
+| **Claude · Codex · Antigravity** | Claude desktop: one file to double-click. The others: one sentence to the AI, or a plugin | “Look at the screenshot I just sent from my phone”; “send the finished PDF to my phone” | [plugin/](./plugin/) |
 | **Any browser** | The web inbox at [dropit.smart-kits.xyz](https://dropit.smart-kits.xyz) | Nothing to install: type, paste or drag files in; read and download what arrived; add and remove devices | [below](#the-web-inbox) |
 
 Open [dropit.smart-kits.xyz](https://dropit.smart-kits.xyz) on any device: it recommends the client that fits

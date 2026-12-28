@@ -33,7 +33,8 @@ and the easiest to verify.
 | CLI | macOS / Linux terminal | ✅ yes |
 | Browser extension | Chrome / Edge | ⚠️ partly — 👤 the user installs it from the Chrome Web Store or Edge Add-ons (links below) |
 | SiYuan plugin | SiYuan 3.9+ | ⚠️ partly — see [dropit-siyuan](https://github.com/smart-kits/dropit-siyuan) |
-| AI apps on this computer | Claude Code, Codex, Antigravity, Cursor | ✅ `dropit mcp install`, after the user agrees |
+| AI apps on this computer | Claude Code, Codex, Antigravity, Cursor | ✅ yes — the short guide is [ai-setup.txt](https://dropit.smart-kits.xyz/ai-setup.txt); with the CLI installed, `dropit mcp install` |
+| Claude desktop | Mac / Windows | ⚠️ partly — 👤 the user opens [dropit.mcpb](https://dropit.smart-kits.xyz/downloads/dropit.mcpb) and presses Install; no Node.js needed |
 | iOS Shortcuts | iPhone / iPad | ❌ no — 👤 the user installs it in one tap; you can check the device slot |
 | Obsidian plugin | Obsidian vault | ✅ mostly — see [dropit-obsidian/AGENTS.md](https://github.com/smart-kits/dropit-obsidian/blob/main/AGENTS.md) |
 

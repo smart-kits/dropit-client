@@ -6,6 +6,8 @@
  */
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -185,6 +187,54 @@ fs.rmSync(HOME, { recursive: true, force: true });
     urls.length = 0; await C.api(cfg, 'GET', '/v1/me');
     ok('the file belongs to another sign-in by now: left alone', urls[0].endsWith('/v1/me') && saved().missed === 'network.text.3');
   } finally { globalThis.fetch = real; }
+}
+
+// An option nobody knows is a slip, not words for every device; after `--` it is words
+{
+  fs.writeFileSync(C.CONFIG, JSON.stringify({ token: 'dk_test', device_id: 'd_me', endpoints: ['http://127.0.0.1:1'], cursor: 0 }));
+  const cli = (...args) => { const r = spawnSync(process.execPath, [require.resolve('../cli/dropit'), ...args], { env: { ...process.env, HOME, DROPIT_LANG: 'en' }, encoding: 'utf8', timeout: 20_000 }); return { code: r.status, text: r.stdout + r.stderr }; };
+  const slip = cli('send', '--too', 'Pixel', 'hi'), words = cli('send', '--', '--too', 'hi'), plain = cli('send', 'fix', 'the', '--verbose', 'flag');
+  ok('a mistyped option: named, nothing is sent', slip.code === 1 && /Unknown option: --too/.test(slip.text) && /Nothing was sent/.test(slip.text) && !/Network/.test(slip.text), slip.text);
+  ok('after --, and inside a sentence, it is words: they go out (here: no network, said with its cause)', [words, plain].every((r) => r.code === 1 && /Network unavailable/.test(r.text) && !/Unknown option|fetch failed/.test(r.text)), words.text + plain.text);
+}
+
+// `dropit logout` in another terminal: a running watch ends within seconds, by itself and without asking the service
+{
+  const home = fs.mkdtempSync(path.join(tmpdir(), 'dropit-cli-signout-')), config = path.join(home, path.relative(HOME, C.CONFIG)), asked = [];
+  const srv = http.createServer((req, res) => {
+    asked.push(`${req.method} ${req.url}`);
+    const [status, body] = req.url.startsWith('/v1/pull') ? [200, { items: [], has_more: false, next_after: 0 }] : req.method === 'DELETE' ? [200, {}] : [503, { error: 'X' }];
+    res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const whole = JSON.stringify({ token: 'dk_test', device_id: 'd_me', endpoints: [`http://127.0.0.1:${srv.address().port}`], cursor: 0 });
+  fs.mkdirSync(path.dirname(config), { recursive: true });
+  fs.writeFileSync(config, whole);
+  const start = (...args) => {
+    const p = spawn(process.execPath, [require.resolve('../cli/dropit'), ...args], { env: { ...process.env, HOME: home, USERPROFILE: home, DROPIT_LANG: 'en' } });
+    const r = { p, text: '', code: null };
+    p.stdout.on('data', (d) => { r.text += d; }); p.stderr.on('data', (d) => { r.text += d; });
+    r.done = new Promise((end) => p.on('close', (code) => { r.code = code; end(); }));
+    return r;
+  };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  // Turned on from the page of an AI app: the background program itself asks for what came since then
+  fs.writeFileSync(config, JSON.stringify({ ...JSON.parse(whole), start_at: 1234567 }));
+  const w = start('watch', path.join(home, 'in'));
+  for (let k = 0; k < 100 && !asked.some((a) => a.includes('/v1/ws/ticket')); k++) await wait(100);
+  await wait(1500);
+  ok('turned on without the network: only what was sent since that moment is asked for', asked.find((a) => a.includes('/v1/pull'))?.includes('since=1234567'), asked.join());
+  fs.writeFileSync(config, whole.slice(0, 20)); await wait(100); fs.writeFileSync(config, whole);
+  await wait(2500);
+  ok('a settings file caught half written is not a sign-out', w.code === null, w.text);
+  const out1 = start('logout', '--yes');
+  await out1.done;
+  const from = Date.now(), before = asked.filter((a) => a.includes('/v1/pull')).length;
+  await Promise.race([w.done, wait(8000)]);
+  ok('signed out in another terminal: watch ends in under 4 s, says why, exit code 0', out1.code === 0 && w.code === 0 && Date.now() - from < 4000 && /signed out/.test(w.text) && !/Not paired/.test(w.text), `${out1.code} ${out1.text} | ${w.code} ${Date.now() - from} ${w.text}`);
+  ok('…no pull was made to find out', asked.filter((a) => a.includes('/v1/pull')).length === before, asked.join());
+  w.p.kill(); srv.close();
+  fs.rmSync(home, { recursive: true, force: true });
 }
 
 out(`\n${fail === 0 ? '✅' : '🛑'}  ${pass} passed, ${fail} failed\n`);

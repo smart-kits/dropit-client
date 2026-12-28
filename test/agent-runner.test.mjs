@@ -356,6 +356,12 @@ const text = (t) => ({ kind: 'text', text: t });
   const claude = (extra = {}) => ({ enabled: true, agent: 'claude', kinds: ['text', 'url', 'image', 'file'], mode: 'auto', prompt: 'Sum up.', ...extra });
   const batch = (...parts) => ({ kind: 'batch', text: '', parts });
   const [t, u, p] = [{ kind: 'text', text: 'what is this?' }, { kind: 'url', text: 'https://example.com/a' }, { kind: 'image', name: 'a.png', bytes: 2, file: 'a.png' }];
+  // Every device by default, but only for a rule that can do nothing beyond the item
+  const devs = [{ id: 'a', name: 'A' }, null, { name: 'no id' }];
+  const rules = [{ agent: 'claude' }, { agent: 'codex', mode: 'auto' }, { agent: 'agy', mode: 'files' }, { agent: 'claude', mode: 'think' }, { agent: 'claude', mode: 'web' }, { agent: 'claude', mode: 'open' }, { agent: 'custom' }, { agent: 'constructor' }, null];
+  is('who may set it off with no list: everyone, for a confined rule only', rules.map((r) => R.allowOf(undefined, r)), ['all', 'all', 'all', 'all', [], [], [], [], []]);
+  is('…with a list: the ones in it, and an empty one is nobody', [R.allowOf(devs, rules[0]), R.allowOf(devs, rules[5]), R.allowOf([], rules[0])], [['a'], ['a'], []]);
+  is('every device: any id but its own, never without an id or what an agent wrote', [{ device_id: 'new' }, { device_id: 'me' }, {}, { device_id: 'a', meta: { agent: { re: 1 } } }].map((item) => !R.triggerProblem(item, { allow: 'all', selfId: 'me' })), [true, false, false, false]);
   is('may set it off: a ticked device', R.triggerProblem({ device_id: 'a', meta: {} }, { allow: ['a'], selfId: 'me' }), null);
   is('…not: unticked, no list, itself, no id, what an agent wrote', [[{ device_id: 'b' }, ['a']], [{ device_id: 'a' }, undefined], [{ device_id: 'me' }, ['me']], [{}, ['a', undefined]], [{ device_id: 'a', meta: { agent: { re: 1 } } }, ['a']]].map(([item, allow]) => R.triggerProblem(item, { allow, selfId: 'me' })),
     ['skipped:device', 'skipped:device', 'skipped:own', 'skipped:own', 'skipped:agent-made']);

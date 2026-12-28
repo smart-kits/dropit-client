@@ -111,9 +111,9 @@ ok('…the number is in the sentence', /1 MB/.test(en.tooLargeText('1 MB')) && /
 is('413 text without a limit → the plain sentence', errorText('PAYLOAD_TOO_LARGE', { field: 'raw' }, 413, en), en.errors.PAYLOAD_TOO_LARGE);
 is('account id on screen: six characters only', [idShort('u_5KvuQ6abcdef'), en.created('u_5KvuQ6abcdef').includes('abcdef'), zh.created('u_5KvuQ6abcdef').includes('abcdef')], ['u_5Kvu…', false, false]);
 const nm = deviceNameOf('h'.repeat(300));
-ok('device name: a long host name is cut to 48 characters', Array.from(nm).length === 48 && nm.startsWith('CLI · hhh'), nm);
+ok('device name: a long host name is cut to 48 characters', Array.from(nm).length === 48 && /^(Mac|Windows|Linux) · hhh/.test(nm), nm);
 ok('…and a Chinese one stays within 64 bytes', Buffer.byteLength(deviceNameOf('主机'.repeat(60))) <= 64);
-is('…a short one is unchanged', deviceNameOf('mac'), 'CLI · mac');
+is('…it is the computer that is named, in words anyone knows, without what the network adds', [deviceNameOf('Annas-Mac.local', 'darwin'), deviceNameOf('PC-7', 'win32'), deviceNameOf('devbox', 'linux'), deviceNameOf('a.example.org', 'freebsd')], ['Mac · Annas-Mac', 'Windows · PC-7', 'Linux · devbox', 'Linux · a.example.org']);
 
 // ── dropit me ────────────────────────────────────────────────────────────
 const DAY = 86_400_000;
@@ -279,6 +279,7 @@ ok('refusal names both ways out', en.alreadyJoined.includes('dropit pair <code>'
   let exits = [];
   const realExit = process.exit;
   process.exit = (code) => { exits.push(code); throw Object.assign(new Error('exit'), { exitCode: code }); };
+  require('node:fs').watchFile = () => {};                         // a real look at the settings file would outlive its scenario (cli-receive has the real thing)
   process.on('unhandledRejection', (e) => { if (!(e && 'exitCode' in e)) throw e; });
   process.setMaxListeners(50);
   let logs = [];
@@ -1038,6 +1039,12 @@ ok('refusal names both ways out', en.alreadyJoined.includes('dropit pair <code>'
     route = () => null;
     r = await run(() => cli.devices());
     ok('dropit devices: when there is room, it does not', !r.out.some((l) => l.includes(en.devFull)), r.out.join('|'));
+    route = (q) => (q.path === '/v1/me' ? answer(200, { plan: 'free', devices_used: 3, devices_limit: 2, bytes_used: 0, bytes_limit: 1048576, ws_available: true }) : null);
+    r = await run(() => cli.devices());
+    ok('dropit devices: more than the plan has (Paid ended): how many, and that they all go on', r.out.some((l) => l.includes(en.devOver(1))) && !r.out.some((l) => l.includes(en.devFull)), r.out.join('|'));
+    r = await run(() => cli.me());
+    ok('dropit me: the same, under the account line', r.out[0].includes('3/2') && r.out[1].includes(en.devOver(1)), r.out.join('|'));
+    ok('…in both languages', /1 more.*keeps sending and receiving/.test(en.devOver(1)) && /多 1 台.*照常收发/.test(zh.devOver(1)));
     // which account: a short code on top; an older service sends none, and then there is no line and no gap
     route = (q) => (q.path === '/v1/me' ? answer(200, { devices_used: 2, devices_limit: 6, account_tag: 'fc985852' }) : null);
     r = await run(() => cli.devices());

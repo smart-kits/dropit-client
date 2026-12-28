@@ -411,6 +411,9 @@ const sumRule = () => ({ ...C.newRule('claude', null, ['sum'], false), id: 'summ
   ok('with the source kept, the result is <original without extension>.<rule>.md: what arrived quoted, then the answer', fs.readFileSync(res, 'utf8').startsWith('> note 5\n\n---\n\nSUMMARY'), fs.existsSync(res) && fs.readFileSync(res, 'utf8'));
   ok('the original is untouched', fs.readFileSync(w1.file, 'utf8') === original);
   is('it says which file it wrote, and says nothing about a rule that is just not for this kind', [logs.out, logs.err], [['✎ 2026-10-17-5.Auto.md'], []]);
+  const NOTES = path.join(path.dirname(FILE), 'agent', 'items.json'), kept = () => (fs.existsSync(NOTES) ? JSON.parse(fs.readFileSync(NOTES, 'utf8')).at(-1) : null);
+  is('…and keeps a note of it, so an AI app asked about the item finds the result', [kept().seqs, kept().file, kept().agent], [[5], path.resolve(res), 'custom']);
+  is('…done, by whom and what it was, how long it took; only its owner can read it', [kept().state, kept().what, kept().title, kept().ended >= kept().at, (fs.statSync(NOTES).mode & 0o077)], ['done', { text: 1 }, 'note 5', true, 0]);
   const first = fs.readFileSync(res, 'utf8');
   r = await C.processArrived(ctx(), item(5), w1.file);
   is('delivered twice: the result exists, so nothing is run again', [r[0], fs.readFileSync(res, 'utf8') === first], [{ id: 'a', status: 'exists' }, true]);
@@ -430,6 +433,52 @@ const sumRule = () => ({ ...C.newRule('claude', null, ['sum'], false), id: 'summ
   is('a failing rule: one line to stderr, the next rule still runs', [logs.err.length, r.map((x) => x.status)], [1, ['failed:exit:3', 'written']]);
   ok('…the line names the rule and the file', /Auto/.test(logs.err[0]) && /2026-10-17-5\.md/.test(logs.err[0]) && /code 3/.test(logs.err[0]), logs.err[0]);
   ok('…and the failed one left no file', !fs.existsSync(path.join(dir, '2026-10-17-5.Auto.md')));
+  // How it goes, for the AI apps: noted when the work starts, not when it is over
+  {
+    const at = [], seen = { ...ctx(), post: async () => ({ ok: true }) }, spawn = seen.deps.spawn;
+    seen.deps = { ...seen.deps, spawn: (...a) => { at.push(kept()); return spawn(...a); } };
+    put([kc({ id: 'a', name: 'Noted' })]);
+    await C.processArrived(seen, item(61), (await C.writeItem(dir, item(61))).file);
+    is('while the agent works the note says so, and by which program', [at[0].seqs, at[0].state, at[0].pid, 'file' in at[0]], [[61], 'running', process.pid, false]);
+    is('…and it is the same note afterwards', [kept().id === at[0].id, kept().state, kept().at === at[0].at], [true, 'done', true]);
+    put([kc({ id: 'a', name: 'Noted', prompt: 'MODE:fail' })]);
+    await C.processArrived(seen, item(62), (await C.writeItem(dir, item(62))).file);
+    ok('failed: with the reason, without what the agent said', kept().state === 'failed' && /code 3/.test(kept().why) && !/boom/.test(kept().why), JSON.stringify(kept()));
+    put([kc({ id: 'a', name: 'Noted', minChars: 500 })]);
+    await C.processArrived(seen, item(63), (await C.writeItem(dir, item(63))).file);
+    is('left alone because it is short: it arrived, and that is noted too', [kept().seqs, kept().state, kept().why], [[63], 'skipped', en.ag.whyShort]);
+    put([kc({ id: 'a', name: 'Noted', kinds: ['url'] })]);
+    await C.processArrived(seen, item(64), (await C.writeItem(dir, item(64))).file);
+    is('a rule that is not for this kind leaves no note', kept(), null);
+    put([kc({ id: 'a', name: 'Noted' })]);
+    await C.processArrived({ ...seen, post: async () => { throw Object.assign(new Error('taken'), { status: 409 }); } }, item(65), (await C.writeItem(dir, item(65))).file);
+    is('taken by another computer: no note here', kept(), null);
+    // Who sent it is asked of the service. On a slow network the work doesn't wait for that, and the name is still written when it comes
+    let answer; const slow = { ...seen, names: new Map(), nameWaitMs: 20, devices: () => new Promise((r) => { answer = r; }) }
+    const CFG = path.join(path.dirname(FILE), 'config.json'), was = fs.existsSync(CFG) ? fs.readFileSync(CFG) : null; fs.writeFileSync(CFG, JSON.stringify({ token: 'dk_test', device_id: 'd-me' }));
+    put([kc({ id: 'a', name: 'Noted' })]);
+    await C.processArrived(slow, { ...item(67), device_id: 'd-late' }, (await C.writeItem(dir, item(67))).file);
+    const before = kept(); answer([{ device_id: 'd-late', name: 'Slow phone' }]); await new Promise((r) => setTimeout(r, 30));
+    is('the name of the sender comes late: the work was done without it, and it is there afterwards', [before.state, before.from, kept().from, kept().state], ['done', '', 'Slow phone', 'done']);
+    if (was) fs.writeFileSync(CFG, was); else fs.rmSync(CFG);
+    fs.mkdirSync(path.dirname(NOTES), { recursive: true });
+    fs.writeFileSync(NOTES, '{broken');
+    r = await C.processArrived(seen, item(66), (await C.writeItem(dir, item(66))).file);
+    is('a note that can not be read is replaced, and nothing else notices', [r[0].status, kept().seqs], ['written', [66]]);
+  }
+  // An update replaces the background program's file: it makes way for the new one, but not in the middle of something
+  {
+    const file = path.join(dir, 'program.cjs'), state = { syncing: false, queue: { pending: 1 }, failed: new Map(), batches: new Map(), ctx: {} }; let ended = 0;
+    fs.writeFileSync(file, 'one');
+    const timer = C.followCode(state, { file, every: 10, quit: () => { ended++; } });
+    await new Promise((r) => setTimeout(r, 60)); const same = ended;
+    fs.writeFileSync(`${file}.new`, 'two'); fs.renameSync(`${file}.new`, file);
+    await new Promise((r) => setTimeout(r, 60)); const working = ended;
+    state.queue.pending = 0;
+    await new Promise((r) => setTimeout(r, 80));
+    is('the program was updated: it ends once nothing is in hand, and only once', [same, working, ended], [0, 0, 1]);
+    clearInterval(timer);
+  }
   // a timeout
   logs.err.length = 0;
   put([kc({ id: 'a', name: 'Slow', prompt: 'MODE:sleep', timeoutSec: 1 })]);
@@ -644,6 +693,7 @@ const sumRule = () => ({ ...C.newRule('claude', null, ['sum'], false), id: 'summ
     await st.queue.tail;
     is('the third: one run of the agent, not three', spawned.length, 1);
     const file = resultFile(301, 303);
+    { const note = JSON.parse(fs.readFileSync(path.join(path.dirname(FILE), 'agent', 'items.json'), 'utf8')).at(-1); is('…and the note of it names all three', [note.seqs, path.basename(note.file)], [[301, 302, 303], path.basename(file)]); }
     ok('…one file named for the first and last, beside the others', fs.existsSync(file) && !fs.existsSync(path.join(dir, `${stamp}-302-a.Auto.md`)) && !fs.existsSync(path.join(dir, `${stamp}-301.Auto.md`)), fs.readdirSync(dir).join());
     const doc = fs.readFileSync(file, 'utf8');
     is('…what arrived as it came (the text as it is, the files as links), then ---', doc.split('\n\n---\n\n')[0], `what is on these?\n\n[${stamp}-302-a.png](<${stamp}-302-a.png>)\n\n[${stamp}-303-b.png](<${stamp}-303-b.png>)`);
@@ -995,9 +1045,28 @@ const sumRule = () => ({ ...C.newRule('claude', null, ['sum'], false), id: 'summ
   fs.mkdirSync(path.dirname(C.CONFIG), { recursive: true });
   fs.writeFileSync(C.CONFIG, JSON.stringify({ token: 'dk_test', device_id: 'd-me', endpoints: ['https://dropit.test'] }));
 
+  // With no device chosen every device may, also one that joined later; but only a rule that has nothing to misuse, and never --exec
+  {
+    const cp = require('node:child_process'), real = cp.spawn; let fired = 0;
+    clear(); put([answering()], { devices: undefined });
+    await arrive(watching(), text('MODE:asked', { device_id: 'd-joined-later' }));
+    is('no device chosen: what any other device sends is handled', spawned.length, 1);
+    clear(); await arrive(watching(), text('MODE:asked', { device_id: 'd-me' })); await arrive(watching(), text('MODE:asked', { meta: { agent: { re: 5 } } }));
+    is('…not its own, nor an answer an agent sent back', spawned.length, 0);
+    cp.spawn = () => { fired++; return { on() {}, stdin: { on() {}, end() {} } }; };
+    try { await arrive(watching({ exec: ['x'], noHandlers: true }), text('x')); await arrive(watching({ exec: ['x'] }), text('MODE:asked')); } finally { cp.spawn = real; }
+    is('…and --exec gets nothing, also beside a rule that takes it', [fired, spawned.length], [0, 1]);
+    for (const [why, rule] of [['no limits', { ...answering(), mode: 'open' }], ['any website', { ...answering(), mode: 'web' }], ['a command of their own', custom()]]) {
+      clear(); put([rule], { devices: undefined });
+      await arrive(watching(), text('MODE:asked')); is(`…nor a rule with ${why}`, spawned.length, 0);
+      if (rule.mode !== 'web') put([rule], { devices: [PHONE] }); else continue;      // that one takes links only
+      await arrive(watching(), text('MODE:asked')); is('……until the device is chosen', spawned.length, 1);
+    }
+  }
+
   // who may set it off
   for (const [why, item, extra] of [
-    ['no device is ticked', text('MODE:asked'), { devices: [] }], ['the file has no list yet (an upgrade)', text('MODE:asked'), { devices: undefined }],
+    ['no device is ticked', text('MODE:asked'), { devices: [] }], 
     ['another device', text('MODE:asked', { device_id: 'd-key' }), {}], ['a device that only has the name of a ticked one', text('MODE:asked', { device_id: 'd-key', source: PHONE.name }), {}],
     ['no device on the item', text('MODE:asked', { device_id: undefined }), {}], ['this machine itself, even if listed', text('MODE:asked', { device_id: 'd-me' }), { devices: [PHONE, { id: 'd-me', name: 'Me' }] }],
     ['an answer an agent sent back', text('MODE:asked', { meta: { agent: { re: 5 } } }), {}],
@@ -1131,21 +1200,27 @@ const sumRule = () => ({ ...C.newRule('claude', null, ['sum'], false), id: 'summ
   await devicesOf(['2']); is('by number', names(), ['d-key']);
   await devicesOf(['Phone', '2']); is('several', names(), [PHONE.id, 'd-key']);
   await devicesOf(['Shortcut key']); is('a name with a space', names(), ['d-key']);
-  await devicesOf(['all']); is('all', names(), [PHONE.id, 'd-key']);
+  await devicesOf(['all']); is('all, with --exec or no rule: the ones there are now', names(), [PHONE.id, 'd-key']);
+  put([sumRule()], { devices: [PHONE] }); r = await devicesOf(['all']); is('all, for a rule that has nothing to misuse: also the ones added later', ['devices' in C.readAgents().data, r.text], [false, en.ag.devicesAllSet]);
+  r = await devicesOf([]); ok('…and the list says so', (r.text.match(/✓/g) ?? []).length === 2 && r.text.includes(en.ag.devicesAll), r.text);
+  put([], { devices: [PHONE, { id: 'd-key', name: 'Shortcut key' }] });
   r = await devicesOf(['Phonne']); ok('a word that is no device is refused, and nothing changes', r.err === en.ag.devicesBad('Phonne') && names().length === 2, String(r.err));
   r = await devicesOf(['Phone'], { list: [...LIST, dev('d-2', 'Phone')] }); ok('a name two devices share is refused', r.err === en.ag.devicesBad('Phone'), String(r.err));
   await devicesOf(['none']); is('none', names(), []);
 
-  // someone upgrading: asked once at the start of watch
-  const ask = async (over) => { const m = withDevices(over); await C.ensureDevices(m.io); return m; };
+  // where devices must be chosen: asked once at the start of watch. A rule that has nothing to misuse asks nothing
+  const ask = async (over, exec = false) => { const m = withDevices(over); await C.ensureDevices(m.io, exec); return m; };
   put([sumRule()], { devices: undefined });
-  let m = await ask({ list: ONE, answers: [''] });
+  let m = await ask({ list: ONE }); is('no device chosen, a rule that has nothing to misuse: nothing is asked or said', [m.log.asked, m.log.out], [[], []]);
+  m = await ask({ list: ONE, answers: ['n'] }, true); is('…with --exec it is asked', m.log.asked, [en.ag.pickOne('Phone')]);
+  put([custom()], { devices: undefined });
+  m = await ask({ list: ONE, answers: [''] });
   is('one other device: Enter is a yes', [m.log.asked, names()], [[en.ag.pickOne('Phone')], [PHONE.id]]);
   m = await ask({ list: ONE }); is('…and it is not asked again', m.log.asked, []);
-  put([sumRule()], { devices: undefined }); m = await ask({ list: ONE, answers: ['n'] }); is('no: nothing is ticked, and it says how', [names(), m.log.out.at(-1)], [[], en.ag.devicesNone]);
+  put([custom()], { devices: undefined }); m = await ask({ list: ONE, answers: ['n'] }); is('no: nothing is ticked, and it says how', [names(), m.log.out.at(-1)], [[], en.ag.devicesNone]);
   m = await ask({ answers: [''] }); is('several: Enter ticks nothing', names(), []);
   m = await ask({ answers: ['9', '1'] }); is('…a wrong number is asked again', names(), [PHONE.id]);
-  put([sumRule()], { devices: undefined }); m = await ask({ io: { tty: false } }); is('no terminal: one line, no question', [m.log.asked, m.log.out], [[], [en.ag.devicesNone]]);
+  put([custom()], { devices: undefined }); m = await ask({ io: { tty: false } }); is('no terminal: one line, no question', [m.log.asked, m.log.out], [[], [en.ag.devicesNone]]);
   put([sumRule()], { devices: [{ id: 'd-old', name: 'x' }] }); m = await ask({ list: ONE, answers: ['y'] }); is('the ticked device is gone: asked again', names(), [PHONE.id]);
 
   // the one command
@@ -1154,14 +1229,16 @@ const sumRule = () => ({ ...C.newRule('claude', null, ['sum'], false), id: 'summ
   reset();
   m = await setup({ list: ONE, answers: [''] });
   let d = C.readAgents().data;
-  is('watch --agent: one question, and everything is on', [m.err, m.log.asked.length, d.consented, d.devices, d.handlers.map((h) => [h.agent, h.enabled, h.auto, h.reply, h.mode])], [null, 1, true, [PHONE], [['claude', true, true, undefined, 'auto']]]);
+  is('watch --agent: one question, and everything is on', [m.err, m.log.asked.length, d.consented, 'devices' in d, d.handlers.map((h) => [h.agent, h.enabled, h.auto, h.reply, h.mode])], [null, 1, true, false, [['claude', true, true, undefined, 'auto']]]);
   ok('…it says what runs, the limits, where results are and how to turn it off, before the question; and after it, how to have them sent back', /10 runs an hour and 30 a day/.test(m.text()) && /the results are saved in/.test(m.text()) && /handlers set \S+ reply=true/.test(m.text()) && /watch --off/.test(m.text()) && /~\/dropit/.test(m.text()), m.text());
   ok('…and what happens to what comes without a request, and how to change that and the folder', m.text().includes(`${en.ag.setupParts.sum}; ${en.ag.setupParts.link}; ${en.ag.setupParts.ocr}. `) && !m.text().includes(en.ag.setupParts.audio) && /handlers edit auto/.test(m.text()) && /watch <folder> --agent/.test(m.text()), m.text());
   m = await setup({ list: ONE }); is('again: nothing is asked', [m.err, m.log.asked], [null, []]);
   reset(); m = await setup({ list: ONE, answers: ['n'] }); ok('no: nothing is written', m.err === en.ag.consentNeeded && !fs.existsSync(FILE), String(m.err));
   m = await setup({ list: ONE, io: { tty: false } }); ok('no terminal and no --yes: refused, with the command to use', m.err === en.ag.setupNeedsYes && !fs.existsSync(FILE), String(m.err));
-  m = await setup({ list: ONE, io: { tty: false } }, { assumeYes: true }); ok('--yes without saying which devices: refused, never all of them by default', m.err === en.ag.setupNeedsYes && !fs.existsSync(FILE), String(m.err));
+  m = await setup({ list: ONE, io: { tty: false } }, { assumeYes: true }); is('--yes without saying which devices: every device, also ones added later', [m.err, m.log.asked, 'devices' in C.readAgents().data], [null, [], false]);
+  ok('…and that is what it says', m.text().includes(en.ag.setupTitle('Claude Code', en.ag.devicesAll)), m.text());
   m = await setup({ io: { tty: false } }, { assumeYes: true, allow: 'Phone' }); is('--allow Phone --yes: no question', [m.err, m.log.asked, names()], [null, [], [PHONE.id]]);
+  m = await setup({ io: { tty: false } }, { assumeYes: true, allow: 'all' }); is('--allow all: every device again', [m.err, 'devices' in C.readAgents().data], [null, false]);
   reset(); m = await setup({ list: ONE }, { agent: 'pi' }); ok('an agent whose permissions were not checked is refused', m.err === en.ag.setupUnchecked('Pi') && !fs.existsSync(FILE), String(m.err));
   m = await setup({ list: [LIST[0]] }); is('no other device yet', m.err, en.ag.devicesNoOther);
   for (const mode of ['open', 'web']) {
@@ -1180,7 +1257,8 @@ const sumRule = () => ({ ...C.newRule('claude', null, ['sum'], false), id: 'summ
   reset(); m = await setup({ ...both, answers: ['', ''] }); is('Enter: the first', used(), [['claude', true]]);
   reset(); m = await setup({ ...both, answers: ['7'] }); ok('a number that is not there: nothing is written', m.err === en.ag.consentNeeded && !fs.existsSync(FILE), String(m.err));
   reset(); m = await setup({ list: ONE, agents: AGENTS.map((a) => (a.id === 'claude' ? { ...a, path: null } : a)), answers: [''] }); is('only one is installed: that one, no question about it', [m.err, m.log.asked.length, used()], [null, 1, [['codex', true]]]);
-  reset(); m = await setup({ ...both, io: { tty: false } }, { assumeYes: true, allow: 'Phone' }); is('--yes: the first, no question', [m.err, m.log.asked, used()], [null, [], [['claude', true]]]);
+  reset(); m = await setup({ ...both, io: { tty: false } }, { assumeYes: true, allow: 'Phone' }); ok('--yes with two of them: to be named, never picked for the person', m.err === en.ag.setupName('claude, codex') && !fs.existsSync(FILE), String(m.err));
+  m = await setup({ ...both, io: { tty: false } }, { assumeYes: true, agent: 'codex' }); is('…named: that one', [m.err, used()], [null, [['codex', true]]]);
   put([{ ...C.newRule('claude', null, ALL, false), model: 'sonnet', reply: true }], { devices: [PHONE] }); m = await setup({ ...both, answers: ['n'] }, { agent: 'codex' });
   is('another checked agent named: agreed to again first; no leaves it as it was', [m.err, m.log.asked.length, used()], [en.ag.consentNeeded, 1, [['claude', true]]]);
   m = await setup({ ...both, answers: ['y'] }, { agent: 'codex' }); is('…yes: the rule moves to it, without the model of the other', [m.err, used(), 'model' in C.readAgents().data.handlers[0]], [null, [['codex', true]], false]);
@@ -1226,7 +1304,7 @@ const sumRule = () => ({ ...C.newRule('claude', null, ['sum'], false), id: 'summ
   C.watchOff(m.io);
   is('watch --off: the rule is off, the service is gone, the rule itself stays', [C.readAgents().data.handlers.map((h) => h.enabled), fs.existsSync(mac.file), m.log.out], [[false], false, [en.ag.offDone]]);
   m = withDevices({ io: { service: () => mac, run } }); C.watchOff(m.io); is('…again: it says it was not on', m.log.out, [en.ag.offNothing]);
-  m = await setup({ list: ONE, answers: [''] }); is('on again after --off: one question, about the device ticked before', [m.log.asked, C.readAgents().data.handlers[0].enabled], [[en.ag.pickOne('Phone')], true]);
+  m = await setup({ list: ONE, answers: [''] }); is('on again after --off: one question, about the device chosen before', [m.log.asked, C.readAgents().data.handlers[0].enabled], [[en.ag.pickAgain('Phone')], true]);
 
   const env = { ...process.env, HOME, USERPROFILE: HOME, DROPIT_LANG: 'en' };
   const w = spawnSync(process.execPath, [CLI_PATH, 'watch', '--agnet'], { env, encoding: 'utf8' });

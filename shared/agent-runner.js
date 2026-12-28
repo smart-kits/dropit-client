@@ -12,8 +12,8 @@
  * What arrives is untrusted: anyone holding a send-only key for the account can put text in front of the agent.
  * So (1) the content only ever goes to the agent's standard input, inside a <content> block, never on a command
  * line and never into the instructions; (2) the agent runs with no tools unless the person chose more;
- * (3) its answer is cleaned before anyone writes it down (sanitizeAnswer); (4) by itself it only runs for the devices the
- * person ticked (triggerProblem), and only so often (takeRun).
+ * (3) its answer is cleaned before anyone writes it down (sanitizeAnswer); (4) by itself it only runs for the account's other
+ * devices, or the ones the person chose (allowOf, triggerProblem), and only so often (takeRun).
  *
  * What the sender asks for in their own words is done (see mayAsk). Only where there is nothing to misuse: with no tools at all, or
  * with nothing but copies of this item's files and no network. Where the agent can go online, what arrived stays data.
@@ -544,14 +544,23 @@ function composeInput(handler, item, fileNames, act = false, { ask = null, pages
 /** Was this written by an agent (an answer sent back)? Nothing handles it again, on any device */
 const agentMade = (item) => !!(item && item.meta && typeof item.meta === 'object' && item.meta.agent);
 
+/** Is there nothing here to misuse? An agent whose limits were checked, holding only what each item needs. Not a command of one's own, no limits, or any website */
+const confined = (rule) => !!(rule && RUN_AGENTS[rule.agent]?.verified) && !['open', 'web'].includes(rule.mode);
+
 /**
- * May this item start something by itself? `allow`: the ids of the devices the person ticked, `selfId`: this one. The id is the
+ * The devices that may set a rule off: the ids of the chosen ones; with none chosen (`devices` is not a list) every device, also ones
+ * added later, but only for a confined rule. What can do things on this computer runs for nobody until devices are chosen.
+ */
+const allowOf = (devices, rule) => (Array.isArray(devices) ? devices.filter((d) => d && typeof d.id === 'string').map((d) => d.id) : confined(rule) ? 'all' : []);
+
+/**
+ * May this item start something by itself? `allow`: see allowOf, `selfId`: this device. The id is the
  * one the service gives (the sender's key decides it), never a name or a `source`, which the sender writes. → why not, or null
  */
 function triggerProblem(item, { allow, selfId }) {
   if (agentMade(item)) return 'skipped:agent-made';
   if (!item.device_id || item.device_id === selfId) return 'skipped:own';
-  return (allow || []).includes(item.device_id) ? null : 'skipped:device';
+  return allow === 'all' || (allow || []).includes(item.device_id) ? null : 'skipped:device';
 }
 
 // ── Limits, shared by every dropit on this computer ─────────────────────
@@ -912,5 +921,5 @@ async function runHandler(deps, handler, item, files = [], binPath = null, { lim
 module.exports = {
   MODEL_NAME, RUNNER_VERSION, RUN_DEFAULTS, RUN_KINDS, RUN_AGENTS, PROMPT_PARTS, PROMPT_ORDER,
   suggestArgv, leaveOldCodex, settingsOf, codexSettings, agySettings, agyFolder, handOver, modeFor, narrowBatch, composePrompt, kindsFor, resultDocument, agentEnv, settingsEnv, safeFileName, publicHost, linkHost, linkHostsIn, linkUrlsIn, linksOf, webDomainsFor, planRun, composeInput, sanitizeAnswer, detectAgents, runHandler,
-  RUN_LIMITS, agentMade, triggerProblem, takeRun, claimer, sendBack, hasWords, mayAsk, appWords, noteOf, noteLine, ruleFor, readVerdict,
+  RUN_LIMITS, agentMade, confined, allowOf, triggerProblem, takeRun, claimer, sendBack, hasWords, mayAsk, appWords, noteOf, noteLine, ruleFor, readVerdict,
 };

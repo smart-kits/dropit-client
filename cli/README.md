@@ -22,7 +22,7 @@ macOS and Linux. A single Node.js file, no dependencies.
 | A command's output somewhere you can read it | `git log -5 --oneline \| dropit send` | the five lines, as one item |
 | Everything you send from elsewhere, as files here | `dropit watch ~/dropit` | `↓ 2026-10-04-44.md`, `↓ 2026-10-04-45-IMG_2041.jpeg` … |
 
-Several words become one item: `dropit send see you at 6` sends *see you at 6*.
+Several words become one item: `dropit send see you at 6` sends *see you at 6*. Words that start with `--` need a `--` before them (`dropit send -- --draft`); otherwise an option dropit does not know is refused and nothing is sent.
 A lone `http(s)://` address is sent as a link; anything else as text.
 
 ## Sending
@@ -167,13 +167,13 @@ WantedBy=default.target
 dropit watch --agent
 ```
 
-It shows what will run and asks once which devices may set it off. Then it keeps running in the background and starts again when you
+It shows what will run and asks once whether to turn it on. Then it keeps running in the background and starts again when you
 log in. Now send a message from your phone, "Translate to French: see you at the station at 6", and a few seconds later the
 result is in the folder on this computer. It needs one of [Claude Code](https://code.claude.com), Codex CLI or Antigravity (`agy`) on this computer, signed in, and uses your own account there. With several installed it asks which one; `dropit watch --agent codex` names it.
 
 - **What you ask for is done:** in a message in your own words, alone or sent together with pictures, a PDF or a link. A message that asks for nothing
   (a note, an address, a password) is tidied into its file. Words inside a page, a file or a picture are never taken as a request.
-- **Only the devices you ticked** can set it off; what the others send is only saved. Change them with `dropit handlers devices`.
+- **What any of your other devices sends is processed**, also one you add later. To take only some of them: `dropit handlers devices "My phone"`; what the rest send is then only saved.
 - **Or write it beside what you share.** Sharing on the phone or right-clicking in the browser leaves a moment to add a note ("list the tools it names"). It arrives with the item, as one send, and is what the agent does with it. It is written at the top of the file, too; for a picture, a PDF or another file, in a small `<date>-<number>.md` beside it.
 - **Each item is processed once**, when it first arrives. With several computers on your account, one of them takes it; the same content sent again is not processed again. Items fetched again (`--from`, `--days`) are only written. To process something once more: `dropit run`.
 - **When nothing is asked for**, a text or a link is summed up and the text is taken out of pictures and PDFs. How it is processed is written in a prompt; change it with `dropit handlers edit auto`.
@@ -219,8 +219,9 @@ The original text is the quote, so nothing is lost; if the agent fails, what arr
 `2026-10-04-45-trip.Auto.md`. To keep a received text as its own file too, add `--keep-source` (or
 `dropit handlers set auto keepSource=true`); the result is then a separate `<name>.<rule>.md`.
 
-- **Which devices may set it off.** Only the ones you tick, for a rule and for `--exec`; none until you choose. `dropit handlers devices`
-  lists them; `dropit handlers devices "My phone"` (names or numbers, `all`, `none`) sets them. After an upgrade, `watch` asks once.
+- **Which devices may set it off.** Every other device on your account, also ones added later. `dropit handlers devices`
+  lists them; `dropit handlers devices "My phone"` (names or numbers, `all`, `none`) sets them. `--exec`, a command of your own, and an agent
+  without limits or with access to any website can do more on this computer, so they run only for devices you have chosen; `watch` asks once.
   A result that was sent back is never processed again, on any device.
 - **Results sent back.** `dropit handlers set auto reply=true` (off by default) sends each result to the device the item came from, as one of your daily sends.
 - **Limits.** By itself, a rule runs at most 10 times an hour and 30 a day on this computer. `dropit run` and `--exec` don't count.
@@ -278,7 +279,7 @@ picture on the computer.
 
 **Keep in mind**
 
-- **What arrives is untrusted input.** Anyone who can send from a device you ticked can put text in front of the agent; tick only devices that are yours. That is also why
+- **What arrives is untrusted input.** Anyone who can send from a device on your account can put text in front of the agent; keep only devices that are yours, or choose which ones count. That is also why
   a text gets no tools (or only the public sites of the links in it, at most three, never an IP address or a name inside your network), and why the content only ever goes to the agent's standard input, never onto a command line.
 - **The first time, you are told** that everything matching the rule is handed to the agent you chose; dropit does not handle or store it.
 - The rule lives in `~/.config/dropit/agents.json`, apart from the file that holds your key. dropit never deletes or overwrites it if it
@@ -326,7 +327,7 @@ dropit watch ~/dropit --exec ./on-receive.sh --some-flag
 ```
 
 Everything after `--exec` is the command and its arguments. No shell is involved. Each new item, once its file is written, is
-handed over once, if it comes from a device you ticked (`dropit handlers devices`), as **one line of JSON on standard input**; it is not retried and does not hold up the next item:
+handed over once, if it comes from a device you have chosen (`dropit handlers devices`; none until then), as **one line of JSON on standard input**; it is not retried and does not hold up the next item:
 
 ```json
 {"v":1,"seq":44,"device":"d_8f2k","kind":"url","source":"chrome-extension","created":"2026-10-04T07:30:00.000Z","batch":null,
@@ -358,7 +359,7 @@ takes MCP servers, the command to enter is `dropit mcp`.
 
 What they get, and what they don't:
 
-- Three tools: list what arrived, read it, send to your devices. No managing of devices, no payments, nothing deleted.
+- Tools to list what arrived, read it and send to your devices, and one that opens the settings page for [automatic processing](#let-an-ai-agent-process-what-you-send); you decide on that page, the AI can't. No managing of devices, no payments, nothing deleted.
 - Your key and the pairing code are never shown to the AI. The code is typed on a page your own computer serves, only to itself.
 - Reading does not take anything away from `dropit watch`, and looking at a picture again within a session does not count as another download.
 - Pictures are shown to the AI; on Linux and Windows only those up to about 700 KB, larger ones are saved like other files. Other files are saved in `~/Downloads/dropit`, never over a file that is there.
@@ -437,10 +438,10 @@ dropit me              # free · 2/2 devices · 1.2/100 MB · files up to 10 MB 
 | `dropit me` | Plan, devices used, space used, the largest file you can send, whether real-time delivery is on; under it, how long you've been using dropit and how many items you've sent, and a line when a paid year is about to end or has just ended |
 | `dropit devices` | Every device on your account: when it was last seen, which one this is, which can only send, which ones a send goes to by default (`→ default`), and its ID — with `Account: xxxxxxxx` (a short code that says which account this is) above them when the service sends one; under them `used / limit`, with “All device slots are in use” when full, then — when two or more other devices can receive — `Sends to by default: …  (change: dropit target …)` |
 | `dropit target` | Which devices a send goes to by default on this computer; `dropit target <names…\|all>` sets it (see Sending) |
-| `dropit upgrade` | Prints the link to this account's plans page. The link in a notice works for a short while; run this for a fresh one. A paid account that does not renew by itself gets a link to renew for a year |
+| `dropit upgrade` | Prints the link to this account's plans page. The link in a notice works for a short while; run this for a fresh one. A paid account that does not renew by itself gets a link to upgrade to lifetime |
 | `dropit rename [device] <name>` | Changes the name a device goes by in every list. `dropit rename "Work Mac"` names this machine; `dropit rename Phone "Kitchen tablet"` names another one, by its name or id |
 | `dropit revoke <device_id>` | Removes another device at once and frees its slot — a lost laptop, an old phone. On a terminal it asks first (`Remove "<name>"? (y/N)`); `--yes` / `-y` skips the question. With no terminal (a script) it refuses unless you pass `--yes`. `--not-mine` is for a device you don't recognise: no question, and any pairing code still valid is cancelled with it. With this machine's own id it signs this machine out, same as `dropit logout`. Without an id, or with an unknown one, it says so and points to `dropit devices` |
-| `dropit logout` | Signs out of this machine: asks first (`--yes` skips), then removes this machine from the account and clears its token and device id here. Files already received and your handler rules stay; to join again, `dropit pair` |
+| `dropit logout` | Signs out of this machine: asks first (`--yes` skips), then removes this machine from the account and clears its token and device id here; a running `dropit watch` stops within seconds. Files already received and your handler rules stay; to join again, `dropit pair` |
 | `dropit version` | The version installed — each one is a release on GitHub (`cli-<version>`) |
 
 Pairing codes are forgiving: case, spaces, dashes and `0`/`O` or `1`/`I`/`l` mix-ups don't matter.
